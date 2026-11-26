@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { ProductPage } from './pages/ProductPage'
 import { StatusPage } from './pages/StatusPage'
 import { StorePage } from './pages/StorePage'
 import './styles/global.css'
@@ -21,6 +22,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <StatusPage /> },
       { path: '/store', element: <StorePage /> },
+      { path: '/product/:slug', element: <ProductPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

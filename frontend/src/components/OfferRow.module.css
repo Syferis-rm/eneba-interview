@@ -1,0 +1,115 @@
+/* Sunken card inside the offers panel (derived from Eneba's cart row). */
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  background: var(--color-surface-sunken);
+  border-left: var(--best-border) solid transparent;
+}
+
+/* Best offer: yellow left border + badge. */
+.best {
+  border-left-color: var(--color-yellow);
+}
+
+/* Sold out: dimmed, button disabled, always listed last by the API. */
+.soldOut {
+  opacity: var(--opacity-sold-out);
+}
+
+.seller {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.soldBy {
+  color: var(--color-text-muted);
+  font-weight: var(--weight-bold);
+}
+
+.name {
+  font-weight: var(--weight-bold);
+}
+
+.stats {
+  display: flex;
+  gap: var(--space-2);
+  flex-basis: 100%;
+  color: var(--color-text-secondary);
+}
+
+.stock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.badge {
+  padding: var(--badge-padding);
+  border-radius: var(--radius-md);
+  background: var(--color-yellow);
+  color: var(--color-on-yellow);
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+  font-weight: var(--weight-extrabold);
+  text-transform: uppercase;
+}
+
+.price {
+  font-size: var(--text-price);
+  line-height: var(--leading-price);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.button {
+  height: var(--input-height);
+  padding: 0 var(--space-5);
+  border: none;
+  border-radius: var(--radius-none);
+  background: var(--color-cta);
+  color: var(--color-on-yellow);
+  font-size: var(--text-button);
+  line-height: var(--leading-button);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-cta-hover);
+}
+
+.button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+/* Phone: seller info on top, then stock / price / button in one line. */
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: 1fr auto;
+    gap: var(--space-3);
+  }
+  .seller {
+    grid-column: 1 / -1;
+  }
+  .stock {
+    align-items: flex-start;
+  }
+  .button {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,0 +1,49 @@
+.chart {
+  margin: 0;
+  padding: var(--space-4);
+  background: var(--color-surface-sunken);
+}
+
+.caption {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: var(--weight-semibold);
+}
+
+/* Cheaper than before is good news: savings green. Pricier: warning pink. */
+.down {
+  color: var(--color-cashback);
+}
+
+.up {
+  color: var(--color-danger);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: var(--chart-height);
+}
+
+.line {
+  fill: none;
+  stroke: var(--color-yellow);
+  stroke-width: var(--chart-stroke);
+  stroke-linejoin: round;
+  /* Keep the line width constant even though the SVG is stretched. */
+  vector-effect: non-scaling-stroke;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+  font-variant-numeric: tabular-nums;
+}

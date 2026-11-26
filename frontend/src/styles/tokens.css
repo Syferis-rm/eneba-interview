@@ -107,6 +107,11 @@
   --checkbox-size: 20px;
   --checkbox-border: 1.5px;
   --badge-padding: 2px 6px;
+  --best-border: 2px;          /* left border on the best offer row */
+  --buybox-width: 280px;       /* product page price panel */
+  --cover-mobile-width: 160px;
+  --chart-height: 64px;
+  --chart-stroke: 2px;
   --input-height: 40px;
   --button-height: 44px;
 
@@ -123,6 +128,7 @@
   /* ---------- Opacity ---------- */
   --opacity-disabled: 0.4;
   --opacity-stale: 0.6;   /* previous results while new ones load */
+  --opacity-sold-out: 0.5;
 
   /* ---------- Motion ---------- */
   --transition-fast: 120ms ease-out;
