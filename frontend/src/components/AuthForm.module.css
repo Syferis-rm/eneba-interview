@@ -1,0 +1,81 @@
+.page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--space-12);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--auth-form-width);
+  padding: var(--space-8) var(--space-5);
+  background: var(--color-surface);
+}
+
+.title {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  font-weight: var(--weight-bold);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: var(--weight-semibold);
+}
+
+.input {
+  height: var(--input-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-none);
+  background: var(--color-input-bg);
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: var(--weight-semibold);
+}
+
+.submit {
+  height: var(--button-height);
+  border: none;
+  border-radius: var(--radius-none);
+  background: var(--color-cta);
+  color: var(--color-on-yellow);
+  font-size: var(--text-button);
+  line-height: var(--leading-button);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--color-cta-hover);
+}
+
+.submit:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: wait;
+}
+
+.footer {
+  color: var(--color-text-secondary);
+}
+
+.footer a {
+  color: var(--color-yellow);
+  font-weight: var(--weight-semibold);
+}
+
+.footer a:hover {
+  text-decoration: underline;
+}

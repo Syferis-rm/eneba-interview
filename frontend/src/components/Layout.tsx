@@ -1,4 +1,5 @@
-import { Link, Outlet, useSearchParams } from 'react-router'
+import { Link, Outlet, useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../auth/AuthContext'
 import styles from './Layout.module.css'
 import { SearchBox } from './SearchBox'
 
@@ -7,6 +8,8 @@ import { SearchBox } from './SearchBox'
 export function Layout() {
   const [params] = useSearchParams()
   const q = params.get('q') ?? ''
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
 
   return (
     <>
@@ -24,9 +27,30 @@ export function Layout() {
 
           <nav className={styles.account} aria-label="Account">
             <span className={styles.locale}>English | EUR</span>
-            <Link to="/login">Log in</Link>
-            <span aria-hidden="true">|</span>
-            <Link to="/register">Register</Link>
+            {/* Nothing until /auth/me answers, so the header doesn't flash
+                "Log in" for a user who is actually logged in. */}
+            {user === undefined ? null : user ? (
+              <>
+                <Link to="/account">{user.display_name}</Link>
+                <span aria-hidden="true">|</span>
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  onClick={async () => {
+                    await logout()
+                    navigate('/')
+                  }}
+                >
+                  Log out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login">Log in</Link>
+                <span aria-hidden="true">|</span>
+                <Link to="/register">Register</Link>
+              </>
+            )}
           </nav>
         </div>
       </header>

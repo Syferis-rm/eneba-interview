@@ -1,0 +1,15 @@
+.page {
+  padding-bottom: var(--space-10);
+}
+
+.message {
+  padding-block: var(--space-10);
+}
+
+.retry {
+  border: none;
+  background: none;
+  color: var(--color-yellow);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}

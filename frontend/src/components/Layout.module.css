@@ -53,8 +53,16 @@
   font-size: var(--text-nav);
 }
 
+.linkButton {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
 .navLinks a:hover,
-.account a:hover {
+.account a:hover,
+.linkButton:hover {
   color: var(--color-yellow);
 }
 

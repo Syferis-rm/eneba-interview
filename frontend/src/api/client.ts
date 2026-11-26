@@ -25,7 +25,22 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
   return parse<T>(res)
 }
 
+/**
+ * POST with a JSON body. The backend only accepts application/json on
+ * state-changing endpoints (part of its CSRF protection), so always send it.
+ */
+export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(BASE + path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  })
+  return parse<T>(res)
+}
+
 async function parse<T>(res: Response): Promise<T> {
+  // 204 No Content (logout) has no body; .json() would throw, so it's null.
   const body: unknown = await res.json().catch(() => null)
   if (!res.ok) {
     const err = (body as { error?: { code?: string; message?: string } } | null)?.error

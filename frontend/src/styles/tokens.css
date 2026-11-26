@@ -21,6 +21,7 @@
   --color-surface-raised: #5224c0;  /* filter sidebar groups (ESTIMATE, re-check) */
   --color-input-bg: #2a0e69;        /* inputs, selects, chips */
   --color-overlay-strip: rgba(20, 6, 50, 0.75); /* platform strip on card covers */
+  --color-hero-shade: rgba(20, 6, 50, 0.85);    /* gradient behind banner text */
 
   /* ---------- Colour: accents ---------- */
   --color-cta: #f0a613;             /* primary action (checkout, add to cart) */
@@ -61,6 +62,7 @@
   --weight-extrabold: 800;
 
   /* size / line-height pairs */
+  --text-hero: 44px;      --leading-hero: 52px;     /* banner headline (ESTIMATE) */
   --text-display: 30px;   --leading-display: 38px;
   --text-h2: 28px;        --leading-h2: 36px;
   --text-h3: 18px;        --leading-h3: 24px;
@@ -108,7 +110,11 @@
   --checkbox-border: 1.5px;
   --badge-padding: 2px 6px;
   --best-border: 2px;          /* left border on the best offer row */
-  --buybox-width: 280px;       /* product page price panel */
+  --buybox-width: 280px;
+  --auth-form-width: 420px;
+  --hero-height: 420px;
+  --hero-height-mobile: 300px;
+  --hero-text-width: 480px;       /* product page price panel */
   --cover-mobile-width: 160px;
   --chart-height: 64px;
   --chart-stroke: 2px;
