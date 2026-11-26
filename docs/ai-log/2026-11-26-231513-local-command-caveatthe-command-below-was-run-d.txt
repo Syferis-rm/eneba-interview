@@ -1,0 +1,2937 @@
+ ▐▛███▛█   Claude Code v2.1.331
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/Documents/GitHub/eneba-interview
+
+
+❯ /clear                                                                        
+
+❯ /plan I'm doing an internship assignment for Eneba. Here are the full         
+requirements:                                                                   
+<paste the whole assignment text>                                               
+                                                                                
+My stack: React + TypeScript (Vite) frontend, Go REST API, Postgres, Stripe     
+test mode.                                                                      
+I have 7 days. Requirements are intentionally vague, so I'll choose the scope   
+and must justify it.                                                            
+                                                                                
+Don't write code yet. Propose:                                                  
+1. Monorepo folder structure (frontend/, backend/, docs/)                       
+2. Data model: products, platforms, regions, sellers, offers (one product has   
+many seller offers), digital keys, users, carts, orders, homepage blocks        
+3. REST endpoint list                                                           
+4. How the homepage stays fully backend-driven (nothing hardcoded in the        
+frontend)                                                                       
+5. How search will tolerate typos and partial names                             
+6. What I should go deep on vs keep simple, with reasons                        
+Ask me questions if anything is unclear.                                        
+  ⎿  Turned on plan mode
+
+  Read 1 file, ran 1 shell command, recalled 1 memory (ctrl+o to expand)
+
+● I read the full brief from the PDF since the placeholder in your message
+  wasn't filled in. The project doesn't exist yet, and Go 1.27, Node 26, psql
+  and Docker are installed, so I need your answers on three choices before I
+  write the plan. · summary
+
+● Answered Claude's questions:
+  ⎿  · The brief says each homepage block 'gets its content from its own backend
+     service or database'. How literally should we take that? → Modular 
+     monolith (Recommended)
+     · Which 1–2 areas do you want to go deep on? These are the parts you'll 
+     make polished and defend in the interview. Everything else stays solid but 
+     simple. → Backend-driven homepage, Checkout + key delivery
+     · Where do you plan to deploy (free tier)? This decides cookie handling for
+     auth and whether the Postgres host supports pg_trgm. → Vercel + Render + 
+     Neon (Recommended)
+
+● Updated plan
+  ⎿  /plan to preview
+  ⎿  Rejected Claude's plan:
+     ╭─────────────────────────────────────────────────────────────────────────╮
+     │ Eneba marketplace: architecture & scope plan                            │
+     │                                                                         │
+     │ Context                                                                 │
+     │                                                                         │
+     │ This is the Eneba Intern Assignment 2027 (brief at ~/Downloads/Eneba    │
+     │ Internship Assignment.pdf), due in 7 days. The task is an Eneba-style   │
+     │ marketplace with seven parts: store, backend-driven homepage,           │
+     │ typo-tolerant search, a product page with multi-seller offers, cart →   │
+     │ pay → digital key, auth, and Eneba styling. Deliverables: GitHub repo,  │
+     │ free-tier public URL, and the full agent chat log. The brief says "a    │
+     │ few features done extensively beat many minimal ones," so every scope   │
+     │ choice below must be easy to justify and explain.                       │
+     │                                                                         │
+     │ Decisions made with the user:                                           │
+     │ - Homepage blocks: modular monolith. One Go binary and one Postgres     │
+     │   database. Each block type is its own provider package that owns its   │
+     │   own tables.                                                           │
+     │ - Deep dives: (1) the backend-driven homepage, (2) checkout and         │
+     │   digital-key delivery.                                                 │
+     │ - Hosting: frontend on Vercel, which rewrites /api/* to the Go API on   │
+     │   Render, so cookies stay same-origin. Postgres on Neon (has pg_trgm    │
+     │   and no 30-day expiry).                                                │
+     │ - Stack: React + TS (Vite), Go REST, Postgres, Stripe test mode. The    │
+     │   project is greenfield; nothing exists yet. Go 1.27, Node 26, psql and │
+     │   Docker are installed locally.                                         │
+     │                                                                         │
+     │ ---                                                                     │
+     │                                                                         │
+     │ 1. Monorepo structure                                                   │
+     │                                                                         │
+     │ eneba-marketplace/                                                      │
+     │ ├── frontend/                   Vite + React + TS                       │
+     │ │   ├── src/api/                typed fetch client + response types     │
+     │ (one file per domain)                                                   │
+     │ │   ├── src/blocks/             homepage block components +             │
+     │ BlockRenderer registry                                                  │
+     │ │   ├── src/components/         Header (with global SearchBox),         │
+     │ ProductCard, OfferRow, Price, Button…                                   │
+     │ │   ├── src/pages/              Home, Store, Product, Cart,             │
+     │ Checkout{Success,Cancel}, Orders, OrderDetail, Login, Register          │
+     │ │   ├── src/auth/               AuthContext, RequireAuth route guard    │
+     │ │   ├── src/styles/tokens.css   Eneba design tokens (colors, type       │
+     │ scale, spacing, radii)                                                  │
+     │ │   └── vercel.json             rewrite /api/* → Render URL             │
+     │ ├── backend/                                                            │
+     │ │   ├── cmd/api/main.go         wiring: config, db pool, router,        │
+     │ sweeper goroutine                                                       │
+     │ │   ├── cmd/seed/main.go        deterministic demo data (products,      │
+     │ offers, keys, blocks)                                                   │
+     │ │   ├── migrations/             goose SQL files (one per domain,        │
+     │ homepage providers separate)                                            │
+     │ │   └── internal/                                                       │
+     │ │       ├── config/  db/  httpx/ (router, middleware, JSON errors)      │
+     │ │       ├── auth/               register/login/logout, sessions,        │
+     │ RequireAuth middleware                                                  │
+     │ │       ├── catalog/            list/filter/sort products, facets,      │
+     │ product detail + offers                                                 │
+     │ │       ├── search/             trigram search + suggestions            │
+     │ │       ├── cart/                                                       │
+     │ │       ├── checkout/           reservation.go, stripe.go, webhook.go,  │
+     │ sweeper.go                                                              │
+     │ │       ├── orders/                                                     │
+     │ │       └── home/                                                       │
+     │ │           ├── registry.go     Provider interface + registry           │
+     │ │           ├── handler.go      GET /home: layout → concurrent provider │
+     │ fetch                                                                   │
+     │ │           └── providers/{banner,bestsellers,deals,collection}/        │
+     │ ├── docs/                                                               │
+     │ │   ├── architecture.md  scope.md (what's deep / simple & why)  api.md  │
+     │ │   └── ai-log/          exported agent chat history (deliverable!)     │
+     │ ├── docker-compose.yml   local Postgres 17                              │
+     │ └── Makefile             dev, migrate, seed, test                       │
+     │ Go libraries: chi (router), pgx/v5 with hand-written SQL (easy to       │
+     │ explain, no ORM magic), goose (migrations), stripe-go, x/crypto/bcrypt, │
+     │ errgroup.                                                               │
+     │ Frontend libraries: react-router, @tanstack/react-query (caching and    │
+     │ order-status polling), plain CSS with tokens (CSS Modules).             │
+     │                                                                         │
+     │ 2. Data model (Postgres)                                                │
+     │                                                                         │
+     │ Catalog                                                                 │
+     │ - platforms(id, slug, name, icon_url): Steam, Xbox, PSN, Nintendo, EA   │
+     │   App…                                                                  │
+     │ - regions(id, slug, name): Global, Europe, North America, …             │
+     │ - products(id, slug, title, description, cover_url,                     │
+     │   kind[game|dlc|gift_card|subscription], platform_id, region_id,        │
+     │   msrp_cents, release_date, search_aliases text[], created_at)          │
+     │   A product is one sellable SKU, as on Eneba: "Elden Ring Steam Key     │
+     │   GLOBAL". So filtering by platform or region is a plain column filter. │
+     │   Optional game_group text lets the product page show "other            │
+     │   platforms/regions" later.                                             │
+     │ - sellers(id, name, rating numeric(2,1), sales_count, joined_at)        │
+     │ - offers(id, product_id, seller_id, price_cents, currency, is_active,   │
+     │   created_at, UNIQUE(product_id, seller_id)). One product has many      │
+     │   offers.                                                               │
+     │ - digital_keys(id, offer_id, code, status[available|reserved|sold],     │
+     │   order_id NULL, reserved_until NULL, sold_at). Index: (offer_id,       │
+     │   status). Stock is derived as the count of available keys, never       │
+     │   stored as a counter that can drift.                                   │
+     │                                                                         │
+     │ Users & commerce                                                        │
+     │ - users(id uuid, email citext UNIQUE, password_hash, display_name,      │
+     │   role[user|admin], created_at)                                         │
+     │ - sessions(token_hash PK, user_id, expires_at, created_at). The opaque  │
+     │   random token goes in an httpOnly cookie, and only its SHA-256 hash is │
+     │   stored.                                                               │
+     │ - carts(id, user_id UNIQUE) and cart_items(cart_id, offer_id, quantity, │
+     │   PK(cart_id, offer_id)). Guests keep their cart in localStorage, and   │
+     │   it's merged into the server cart on login.                            │
+     │ - orders(id uuid, user_id,                                              │
+     │   status[pending|paid|fulfilled|expired|failed], total_cents, currency, │
+     │   stripe_session_id UNIQUE, created_at, paid_at)                        │
+     │ - order_items(id, order_id, offer_id, product_title, seller_name,       │
+     │   unit_price_cents, quantity). Titles and prices are snapshotted so     │
+     │   later edits don't rewrite history.                                    │
+     │ - stripe_events(event_id PK, type, received_at) for webhook dedupe.     │
+     │                                                                         │
+     │ Homepage (layout + provider-owned tables)                               │
+     │ - home_blocks(id, position, type, title, enabled, config jsonb). Layout │
+     │   only. Example config: {"collection":"top-rpg","limit":12}.            │
+     │ - Banner provider: banners(id, title, subtitle, image_url, cta_label,   │
+     │   cta_href, starts_at, ends_at, priority)                               │
+     │ - Deals provider: deals(id, offer_id, badge, starts_at, ends_at).       │
+     │   Discount % is computed as msrp vs offer.price.                        │
+     │ - Collection provider: collections(slug, name) and                      │
+     │   collection_items(collection_slug, product_id, position)               │
+     │ - Best-sellers provider: no own table. It aggregates order_items over   │
+     │   the last N days, with products.seed_popularity as a cold-start        │
+     │   fallback so the demo isn't empty.                                     │
+     │                                                                         │
+     │ 3. REST endpoints (/api/v1, JSON)                                       │
+     │                                                                         │
+     │ Area: Auth                                                              │
+     │ Method & path: POST /auth/register, POST /auth/login, POST              │
+     │   /auth/logout, GET /auth/me                                            │
+     │ Notes: sets/clears session cookie                                       │
+     │ ────────────────────────────────────────                                │
+     │ Area: Home                                                              │
+     │ Method & path: GET /home                                                │
+     │ Notes: {blocks:[{id,type,title,status,data}]}                           │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: GET /home/blocks/{id}                                    │
+     │ Notes: re-fetch one block (retry / lazy below-fold)                     │
+     │ ────────────────────────────────────────                                │
+     │ Area: Catalog                                                           │
+     │ Method & path: GET                                                      │
+     │                                                                         │
+     │ /products?q=&platform=steam,xbox&region=global&min_price=&max_price=&ki │
+     │ nd=&sort=relevance|price_asc|price_desc|newest|bestselling&page=&limit= │
+     │ Notes: filters on lowest in-stock offer price                           │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: GET /facets                                              │
+     │ Notes: platforms, regions, kinds, price range (drive the filter UI      │
+     │   from the backend too)                                                 │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: GET /products/{slug}                                     │
+     │ Notes: details + offers (seller, rating, price, in_stock), sorted       │
+     │   cheapest first                                                        │
+     │ ────────────────────────────────────────                                │
+     │ Area: Search                                                            │
+     │ Method & path: GET /search/suggest?q=                                   │
+     │ Notes: top 6 lightweight hits for header autocomplete                   │
+     │ ────────────────────────────────────────                                │
+     │ Area: Cart (auth)                                                       │
+     │ Method & path: GET /cart, PUT /cart/items/{offerId} {quantity},         │
+     │   DELETE /cart/items/{offerId}, POST /cart/merge                        │
+     │ Notes: prices always re-read server-side                                │
+     │ ────────────────────────────────────────                                │
+     │ Area: Checkout (auth)                                                   │
+     │ Method & path: POST /checkout                                           │
+     │ Notes: reserves keys, creates order + Stripe session →                  │
+     │   {checkout_url}                                                        │
+     │ ────────────────────────────────────────                                │
+     │ Area: Webhook                                                           │
+     │ Method & path: POST /webhooks/stripe                                    │
+     │ Notes: signature-verified; goes straight to Render, not via Vercel      │
+     │ ────────────────────────────────────────                                │
+     │ Area: Orders (auth)                                                     │
+     │ Method & path: GET /orders, GET /orders/{id}                            │
+     │ Notes: keys only returned to owner, only when fulfilled                 │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: POST /orders/{id}/keys/{keyId}/reveal                    │
+     │ Notes: marks revealed_at (Eneba-style "reveal key")                     │
+     │ ────────────────────────────────────────                                │
+     │ Area: Admin (role=admin)                                                │
+     │ Method & path: GET /admin/home/blocks, PATCH                            │
+     │   /admin/home/blocks/{id} {position,enabled,config}                     │
+     │ Notes: proves layout is data, not code                                  │
+     │ ────────────────────────────────────────                                │
+     │ Area: Ops                                                               │
+     │ Method & path: GET /healthz                                             │
+     │ Notes: Render health check                                              │
+     │                                                                         │
+     │ 4. Fully backend-driven homepage (deep dive #1)                         │
+     │                                                                         │
+     │ Backend                                                                 │
+     │ - A Go interface: type Provider interface { Type() string; Fetch(ctx    │
+     │   context.Context, cfg json.RawMessage) (any, error) }. Each provider   │
+     │   package registers itself, owns its migrations and tables, and doesn't │
+     │   import other providers. That's the "own service/database" boundary    │
+     │   inside a monolith. Any provider could later move out to its own       │
+     │   service behind the same interface (e.g. an HTTP-backed provider)      │
+     │   without touching the handler or the frontend.                         │
+     │ - GET /home:                                                            │
+     │   a. Read the enabled home_blocks ordered by position.                  │
+     │   b. Fetch all blocks concurrently with errgroup, each with its own     │
+     │      timeout (~800 ms).                                                 │
+     │   c. A block that fails or times out comes back as status:"error" with  │
+     │      no data instead of failing the page, and the error is logged with  │
+     │      the block id.                                                      │
+     │   d. An unknown type is skipped and logged.                             │
+     │ - Per-provider TTL cache in memory: banners 60 s, best sellers 5 min,   │
+     │   deals 30 s. Cache-Control headers go on the response.                 │
+     │ - Every block payload is render-ready: titles, hrefs, image URLs,       │
+     │   prices, discount %, badges and "see all" link all come from the API.  │
+     │ - Changing the page means changing data only: reorder, disable,         │
+     │   retitle, or point a rail at another collection with the admin PATCH   │
+     │   (or a seed edit). No frontend deploy needed.                          │
+     │                                                                         │
+     │ Frontend                                                                │
+     │ - BlockRenderer maps type to a component: hero_banner → carousel,       │
+     │   product_rail → horizontal card rail, deal_grid, collection_tiles.     │
+     │ - The frontend holds only presentation. There are no product IDs,       │
+     │   titles, ordering, URLs or copy in the frontend.                       │
+     │ - Unknown types render nothing. Error blocks render nothing (or a small │
+     │   retry that calls GET /home/blocks/{id}). Skeleton placeholders are    │
+     │   sized per type.                                                       │
+     │ - One shared ProductCard is used by the store, rails and search         │
+     │   results.                                                              │
+     │                                                                         │
+     │ Demo/justification points: flip enabled or position via the admin       │
+     │ endpoint and reload. Kill a provider with an env flag to show isolation │
+     │ (the other blocks still render).                                        │
+     │                                                                         │
+     │ 5. Typo- and partial-tolerant search (solid, not deep)                  │
+     │                                                                         │
+     │ - Postgres pg_trgm (+ unaccent). GIN index on lower(unaccent(title || ' │
+     │   ' || array_to_string(search_aliases,' '))) with gin_trgm_ops.         │
+     │ - The query matches when any of these is true:                          │
+     │   - substring: ILIKE '%q%', which covers partial names ("elden" → Elden │
+     │     Ring)                                                               │
+     │   - word similarity: q <% text (word_similarity, threshold ~0.3), which │
+     │     covers typos ("eldn rign", "cyberpnk")                              │
+     │   - alias hit: "gta" → Grand Theft Auto, "cod" → Call of Duty           │
+     │ - Ranking: exact prefix > substring > word_similarity score >           │
+     │   popularity.                                                           │
+     │ - The same SQL powers /search/suggest (limit 6) and /products?q=        │
+     │   (sort=relevance), so the header dropdown and the store results never  │
+     │   disagree.                                                             │
+     │ - Frontend: a SearchBox in the global Header (on every page) with 200   │
+     │   ms debounce, an AbortController to cancel stale requests, keyboard    │
+     │   navigation and a highlighted match. Enter goes to /store?q=….         │
+     │   Filters, sort and q all live in the URL query string, so results are  │
+     │   shareable and survive a refresh.                                      │
+     │ - Empty state: if nothing matches, show "Did you mean …" using the      │
+     │   closest title by similarity().                                        │
+     │                                                                         │
+     │ 6. Checkout & key delivery (deep dive #2)                               │
+     │                                                                         │
+     │ POST /checkout runs in one transaction:                                 │
+     │ 1. Load the cart. Re-validate that offers are active, and use           │
+     │    server-side prices.                                                  │
+     │ 2. For each item, run SELECT id FROM digital_keys WHERE offer_id=$1 AND │
+     │    status='available' ORDER BY id LIMIT $qty FOR UPDATE SKIP LOCKED.    │
+     │    If fewer keys come back than requested, return 409 listing the short │
+     │    items so the UI can say which ones.                                  │
+     │ 3. Mark the selected keys reserved with order_id and reserved_until =   │
+     │    now()+30m.                                                           │
+     │ 4. Insert the orders row (pending) and the order_items snapshot rows.   │
+     │ 5. Commit. Then create the Stripe Checkout Session with price_data      │
+     │    lines, metadata.order_id, expires_at = reservation end, and the      │
+     │    idempotency key = order id. Store stripe_session_id, clear the cart, │
+     │    and return the URL.                                                  │
+     │    - If Stripe fails, release the keys and mark the order failed.       │
+     │                                                                         │
+     │ POST /webhooks/stripe:                                                  │
+     │ - Verify the signature.                                                 │
+     │ - INSERT INTO stripe_events … ON CONFLICT DO NOTHING. If the event was  │
+     │   already seen, return 200 and stop (replays and retries are safe).     │
+     │ - On checkout.session.completed, run one tx: UPDATE orders SET          │
+     │   status='paid' WHERE id=$1 AND status='pending', then move keys        │
+     │   reserved→sold, then set the order to fulfilled.                       │
+     │ - On checkout.session.expired, release the keys and set the order to    │
+     │   expired.                                                              │
+     │                                                                         │
+     │ Sweeper goroutine (every minute): releases reservations whose           │
+     │ reserved_until passed, for orders still pending, in case a webhook      │
+     │ never arrives.                                                          │
+     │ - Edge case: a payment lands after its keys were released. Try to       │
+     │   allocate fresh keys. If there's no stock, mark the order failed,      │
+     │   which would mean a refund in a real system. Documented in             │
+     │   docs/architecture.md.                                                 │
+     │                                                                         │
+     │ Frontend                                                                │
+     │ - Cart → "Checkout" (RequireAuth redirects to /login?next=/cart) →      │
+     │   Stripe-hosted page → /checkout/success?order=….                       │
+     │ - The success page polls GET /orders/{id} until the order is fulfilled, │
+     │   because the webhook can lag the redirect. Then it shows the keys      │
+     │   masked, with Reveal and Copy buttons. Order history lives at /orders. │
+     │                                                                         │
+     │ Tests (Go, against a real Postgres via docker-compose):                 │
+     │ - 50 goroutines race to buy the last 10 keys: exactly 10 succeed and no │
+     │   key is sold twice.                                                    │
+     │ - The same webhook event replayed twice gives one fulfillment.          │
+     │ - An expired reservation is released by the sweeper.                    │
+     │ - A paid order shows keys to its owner and returns 404 to another user. │
+     │                                                                         │
+     │ 7. Go deep vs keep simple                                               │
+     │                                                                         │
+     │ Area: Homepage block system                                             │
+     │ Level: Deep                                                             │
+     │ Reason: Core architectural requirement of the brief; shows              │
+     │   interface design, concurrency, failure isolation, caching             │
+     │ ────────────────────────────────────────                                │
+     │ Area: Checkout / keys                                                   │
+     │ Level: Deep                                                             │
+     │ Reason: Where money and scarce inventory meet: correctness (no          │
+     │   double-sell, idempotency) is the most defensible engineering          │
+     │   story                                                                 │
+     │ ────────────────────────────────────────                                │
+     │ Area: Search                                                            │
+     │ Level: Medium                                                           │
+     │ Reason: pg_trgm gives real typo tolerance in ~1 index + 1 query; no     │
+     │   need for Elasticsearch/Meilisearch (extra free-tier service,          │
+     │   nothing to learn for the reviewer)                                    │
+     │ ────────────────────────────────────────                                │
+     │ Area: Catalog filters/sort                                              │
+     │ Level: Medium                                                           │
+     │ Reason: Straight SQL with URL-driven state; facets from backend         │
+     │ ────────────────────────────────────────                                │
+     │ Area: Eneba styling                                                     │
+     │ Level: Medium                                                           │
+     │ Reason: Tokens + a handful of faithful components (header, card,        │
+     │   offer row, buttons); not pixel-perfect on every page                  │
+     │ ────────────────────────────────────────                                │
+     │ Area: Auth                                                              │
+     │ Level: Simple but correct                                               │
+     │ Reason: bcrypt + server sessions in httpOnly SameSite=Lax cookie        │
+     │   (revocable, simpler to explain than JWT refresh flows); no OAuth,     │
+     │   email verification or password reset                                  │
+     │ ────────────────────────────────────────                                │
+     │ Area: Seller side                                                       │
+     │ Level: Out of scope                                                     │
+     │ Reason: No seller dashboard / listing creation; sellers, offers,        │
+     │   keys are seeded. Justification: brief is buyer-flow focused (see      │
+     │   its flow diagram)                                                     │
+     │ ────────────────────────────────────────                                │
+     │ Area: Reviews, wishlist, i18n, multi-currency                           │
+     │ Level: Out of scope                                                     │
+     │ Reason: Single currency EUR                                             │
+     │                                                                         │
+     │ 8. Seven-day schedule                                                   │
+     │                                                                         │
+     │ 1. Repo skeleton, docker-compose Postgres, migrations, seed (~60        │
+     │    products, 8 sellers, 2–5 offers each, 5–20 fake keys per offer).     │
+     │    Deploy a "hello" end-to-end (Vercel → Render → Neon) on day 1 to     │
+     │    remove deploy risk.                                                  │
+     │ 2. Catalog, facets, product page, search.                               │
+     │ 3. Homepage registry + 4 providers + BlockRenderer + admin PATCH.       │
+     │ 4. Auth + cart (guest localStorage + merge).                            │
+     │ 5. Checkout, Stripe, webhook, sweeper, orders/keys UI + concurrency     │
+     │    tests.                                                               │
+     │ 6. Eneba styling pass, responsive layout, skeletons, empty and error    │
+     │    states.                                                              │
+     │ 7. Production hardening (env vars, Stripe webhook endpoint on Render,   │
+     │    CORS off since same-origin). Write README and docs/*.md, then export │
+     │    the chat log to docs/ai-log/.                                        │
+     │                                                                         │
+     │ Verification                                                            │
+     │                                                                         │
+     │ - make dev brings up Postgres, the API (:8080) and Vite (:5173, which   │
+     │   proxies /api). make test runs the Go tests, including the concurrency │
+     │   and webhook tests above.                                              │
+     │ - Local Stripe: stripe listen --forward-to                              │
+     │   localhost:8080/api/v1/webhooks/stripe, then pay with test card 4242   │
+     │   4242 4242 4242. Check that the order becomes fulfilled and the keys   │
+     │   reveal.                                                               │
+     │ - Homepage: PATCH a block's position or enabled flag → reload shows the │
+     │   change with no frontend change. Force a provider error → the          │
+     │   remaining blocks still render.                                        │
+     │ - Search: "eldn", "cyberpnk", "gta" each return the expected product.   │
+     │ - Deployed: repeat the purchase flow on the public URL. The Stripe      │
+     │   dashboard (test mode) shows the webhook delivered with 2xx.           │
+     ╰─────────────────────────────────────────────────────────────────────────╯
+
+● Updated plan
+  ⎿  /plan to preview
+
+● Updated plan
+  ⎿  /plan to preview
+
+● Here are short answers to your four questions. I've also added each one to the
+  plan file.
+
+  1. Why are offers a separate table from products?
+  A product is what is being sold: "Elden Ring Steam Key GLOBAL", with its
+  title, cover, platform, region and description. It's stored once. An offer is
+  who sells it, at what price, and with how many keys in stock. One product has
+  many offers.
+
+  If the price lived on products, you'd need one product row per seller. Search
+  would then show 5 copies of the same game, and you couldn't have a single
+  product page. Cart items and keys point to an offer because you buy from a
+  specific seller.
+
+  On the product page, the buyer compares offers by price (cheapest first, with
+  a "best price" badge), seller name, seller rating, sales count and stock.
+
+  2. How is a key never sold twice? There are several safeguards:
+  - Row locks. Reserving keys uses SELECT … FOR UPDATE SKIP LOCKED, so two
+    checkouts running at the same time can never pick the same key. The second
+    one skips to the next free key instead of waiting.
+  - Status checks on every change. Each update only applies if the key is in the
+    expected state (for example WHERE status='available'), and the code checks
+    how many rows actually changed.
+  - The schema itself. Each key has a single order_id column, and a CHECK
+    constraint ties it to the key's status. A key physically can't belong to two
+    orders.
+  - Repeated payment notifications do nothing. Stripe events are deduplicated by
+    their ID, and an order can only move to "paid" while it is still pending.
+  - Matching timers. The Stripe payment page expires at the same moment the key
+    reservation does, so nobody can pay for keys that were already released.
+  - A test. 50 goroutines race to buy the last 10 keys; exactly 10 must succeed.
+
+  3. What's the simplest auth that's still secure?
+  - Email and password, hashed with bcrypt.
+  - A server-side session: a random token in an HttpOnly; Secure; SameSite=Lax
+    cookie. The database stores only a hash of the token, so logout can revoke
+    it instantly.
+  - Because Vercel forwards /api to the Go API, the cookie is same-origin and
+    you avoid CORS problems.
+  - SameSite plus a JSON-only API covers CSRF, and a small rate limit on login
+    slows down password guessing.
+  - I'd skip JWT: refresh tokens and revocation add moving parts with no benefit
+    at this size.
+
+  4. What can I cut if I run out of time? In this order:
+  1. The "did you mean" suggestion and search aliases.
+  2. Tracking when a key is revealed.
+  3. The guest cart (the cart would just require sign-in).
+  4. Per-block caching and the single-block retry.
+  5. The background job that releases expired reservations.
+  6. Stripe itself, replaced by simulated payment. The brief explicitly allows
+     this, and the key-reservation logic stays the same.
+
+  Never cut: the public deployment, the chat-log export, key-reservation
+  correctness, the backend-driven homepage, sign-in protection on checkout and
+  orders, and the header search.
+  ⎿  Rejected Claude's plan:
+     ╭─────────────────────────────────────────────────────────────────────────╮
+     │ Eneba marketplace: architecture & scope plan                            │
+     │                                                                         │
+     │ Context                                                                 │
+     │                                                                         │
+     │ This is the Eneba Intern Assignment 2027 (brief at ~/Downloads/Eneba    │
+     │ Internship Assignment.pdf), due in 7 days. The task is an Eneba-style   │
+     │ marketplace with seven parts: store, backend-driven homepage,           │
+     │ typo-tolerant search, a product page with multi-seller offers, cart →   │
+     │ pay → digital key, auth, and Eneba styling. Deliverables: GitHub repo,  │
+     │ free-tier public URL, and the full agent chat log. The brief says "a    │
+     │ few features done extensively beat many minimal ones," so every scope   │
+     │ choice below must be easy to justify and explain.                       │
+     │                                                                         │
+     │ Decisions made with the user:                                           │
+     │ - Homepage blocks: modular monolith. One Go binary and one Postgres     │
+     │   database. Each block type is its own provider package that owns its   │
+     │   own tables.                                                           │
+     │ - Deep dives: (1) the backend-driven homepage, (2) checkout and         │
+     │   digital-key delivery.                                                 │
+     │ - Hosting: frontend on Vercel, which rewrites /api/* to the Go API on   │
+     │   Render, so cookies stay same-origin. Postgres on Neon (has pg_trgm    │
+     │   and no 30-day expiry).                                                │
+     │ - Stack: React + TS (Vite), Go REST, Postgres, Stripe test mode. The    │
+     │   project is greenfield; nothing exists yet. Go 1.27, Node 26, psql and │
+     │   Docker are installed locally.                                         │
+     │                                                                         │
+     │ ---                                                                     │
+     │                                                                         │
+     │ 1. Monorepo structure                                                   │
+     │                                                                         │
+     │ eneba-marketplace/                                                      │
+     │ ├── frontend/                   Vite + React + TS                       │
+     │ │   ├── src/api/                typed fetch client + response types     │
+     │ (one file per domain)                                                   │
+     │ │   ├── src/blocks/             homepage block components +             │
+     │ BlockRenderer registry                                                  │
+     │ │   ├── src/components/         Header (with global SearchBox),         │
+     │ ProductCard, OfferRow, Price, Button…                                   │
+     │ │   ├── src/pages/              Home, Store, Product, Cart,             │
+     │ Checkout{Success,Cancel}, Orders, OrderDetail, Login, Register          │
+     │ │   ├── src/auth/               AuthContext, RequireAuth route guard    │
+     │ │   ├── src/styles/tokens.css   Eneba design tokens (colors, type       │
+     │ scale, spacing, radii)                                                  │
+     │ │   └── vercel.json             rewrite /api/* → Render URL             │
+     │ ├── backend/                                                            │
+     │ │   ├── cmd/api/main.go         wiring: config, db pool, router,        │
+     │ sweeper goroutine                                                       │
+     │ │   ├── cmd/seed/main.go        deterministic demo data (products,      │
+     │ offers, keys, blocks)                                                   │
+     │ │   ├── migrations/             goose SQL files (one per domain,        │
+     │ homepage providers separate)                                            │
+     │ │   └── internal/                                                       │
+     │ │       ├── config/  db/  httpx/ (router, middleware, JSON errors)      │
+     │ │       ├── auth/               register/login/logout, sessions,        │
+     │ RequireAuth middleware                                                  │
+     │ │       ├── catalog/            list/filter/sort products, facets,      │
+     │ product detail + offers                                                 │
+     │ │       ├── search/             trigram search + suggestions            │
+     │ │       ├── cart/                                                       │
+     │ │       ├── checkout/           reservation.go, stripe.go, webhook.go,  │
+     │ sweeper.go                                                              │
+     │ │       ├── orders/                                                     │
+     │ │       └── home/                                                       │
+     │ │           ├── registry.go     Provider interface + registry           │
+     │ │           ├── handler.go      GET /home: layout → concurrent provider │
+     │ fetch                                                                   │
+     │ │           └── providers/{banner,bestsellers,deals,collection}/        │
+     │ ├── docs/                                                               │
+     │ │   ├── architecture.md  scope.md (what's deep / simple & why)  api.md  │
+     │ │   └── ai-log/          exported agent chat history (deliverable!)     │
+     │ ├── docker-compose.yml   local Postgres 17                              │
+     │ └── Makefile             dev, migrate, seed, test                       │
+     │ Go libraries: chi (router), pgx/v5 with hand-written SQL (easy to       │
+     │ explain, no ORM magic), goose (migrations), stripe-go, x/crypto/bcrypt, │
+     │ errgroup.                                                               │
+     │ Frontend libraries: react-router, @tanstack/react-query (caching and    │
+     │ order-status polling), plain CSS with tokens (CSS Modules).             │
+     │                                                                         │
+     │ 2. Data model (Postgres)                                                │
+     │                                                                         │
+     │ Catalog                                                                 │
+     │ - platforms(id, slug, name, icon_url): Steam, Xbox, PSN, Nintendo, EA   │
+     │   App…                                                                  │
+     │ - regions(id, slug, name): Global, Europe, North America, …             │
+     │ - products(id, slug, title, description, cover_url,                     │
+     │   kind[game|dlc|gift_card|subscription], platform_id, region_id,        │
+     │   msrp_cents, release_date, search_aliases text[], created_at)          │
+     │   A product is one sellable SKU, as on Eneba: "Elden Ring Steam Key     │
+     │   GLOBAL". So filtering by platform or region is a plain column filter. │
+     │   Optional game_group text lets the product page show "other            │
+     │   platforms/regions" later.                                             │
+     │ - sellers(id, name, rating numeric(2,1), sales_count, joined_at)        │
+     │ - offers(id, product_id, seller_id, price_cents, currency, is_active,   │
+     │   created_at, UNIQUE(product_id, seller_id)). One product has many      │
+     │   offers.                                                               │
+     │ - digital_keys(id, offer_id, code UNIQUE,                               │
+     │   status[available|reserved|sold], order_id NULL, reserved_until NULL,  │
+     │   sold_at). Index: (offer_id, status). CHECK ((status = 'available') =  │
+     │   (order_id IS NULL)): a key belongs to at most one order, enforced by  │
+     │   the schema itself. Stock is derived as the count of available keys,   │
+     │   never stored as a counter that can drift.                             │
+     │ - Why offers are separate from products: a product is what is sold      │
+     │   (title, cover, platform, region, description), stored once. An offer  │
+     │   is who sells it, at what price, with what stock. One product has N    │
+     │   offers, so putting price on products would duplicate the product per  │
+     │   seller. That would break search (5 copies of the same game) and the   │
+     │   single product page. Cart items and keys point to offer_id because    │
+     │   you buy from a specific seller. On the product page the buyer         │
+     │   compares price (cheapest first, "best price" badge), seller name,     │
+     │   rating, sales count and stock.                                        │
+     │                                                                         │
+     │ Users & commerce                                                        │
+     │ - users(id uuid, email citext UNIQUE, password_hash, display_name,      │
+     │   role[user|admin], created_at)                                         │
+     │ - sessions(token_hash PK, user_id, expires_at, created_at). The opaque  │
+     │   random token goes in an httpOnly cookie, and only its SHA-256 hash is │
+     │   stored.                                                               │
+     │ - carts(id, user_id UNIQUE) and cart_items(cart_id, offer_id, quantity, │
+     │   PK(cart_id, offer_id)). Guests keep their cart in localStorage, and   │
+     │   it's merged into the server cart on login.                            │
+     │ - orders(id uuid, user_id,                                              │
+     │   status[pending|paid|fulfilled|expired|failed], total_cents, currency, │
+     │   stripe_session_id UNIQUE, created_at, paid_at)                        │
+     │ - order_items(id, order_id, offer_id, product_title, seller_name,       │
+     │   unit_price_cents, quantity). Titles and prices are snapshotted so     │
+     │   later edits don't rewrite history.                                    │
+     │ - stripe_events(event_id PK, type, received_at) for webhook dedupe.     │
+     │                                                                         │
+     │ Homepage (layout + provider-owned tables)                               │
+     │ - home_blocks(id, position, type, title, enabled, config jsonb). Layout │
+     │   only. Example config: {"collection":"top-rpg","limit":12}.            │
+     │ - Banner provider: banners(id, title, subtitle, image_url, cta_label,   │
+     │   cta_href, starts_at, ends_at, priority)                               │
+     │ - Deals provider: deals(id, offer_id, badge, starts_at, ends_at).       │
+     │   Discount % is computed as msrp vs offer.price.                        │
+     │ - Collection provider: collections(slug, name) and                      │
+     │   collection_items(collection_slug, product_id, position)               │
+     │ - Best-sellers provider: no own table. It aggregates order_items over   │
+     │   the last N days, with products.seed_popularity as a cold-start        │
+     │   fallback so the demo isn't empty.                                     │
+     │                                                                         │
+     │ 3. REST endpoints (/api/v1, JSON)                                       │
+     │                                                                         │
+     │ Area: Auth                                                              │
+     │ Method & path: POST /auth/register, POST /auth/login, POST              │
+     │   /auth/logout, GET /auth/me                                            │
+     │ Notes: sets/clears session cookie                                       │
+     │ ────────────────────────────────────────                                │
+     │ Area: Home                                                              │
+     │ Method & path: GET /home                                                │
+     │ Notes: {blocks:[{id,type,title,status,data}]}                           │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: GET /home/blocks/{id}                                    │
+     │ Notes: re-fetch one block (retry / lazy below-fold)                     │
+     │ ────────────────────────────────────────                                │
+     │ Area: Catalog                                                           │
+     │ Method & path: GET                                                      │
+     │                                                                         │
+     │ /products?q=&platform=steam,xbox&region=global&min_price=&max_price=&ki │
+     │ nd=&sort=relevance|price_asc|price_desc|newest|bestselling&page=&limit= │
+     │ Notes: filters on lowest in-stock offer price                           │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: GET /facets                                              │
+     │ Notes: platforms, regions, kinds, price range (drive the filter UI      │
+     │   from the backend too)                                                 │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: GET /products/{slug}                                     │
+     │ Notes: details + offers (seller, rating, price, in_stock), sorted       │
+     │   cheapest first                                                        │
+     │ ────────────────────────────────────────                                │
+     │ Area: Search                                                            │
+     │ Method & path: GET /search/suggest?q=                                   │
+     │ Notes: top 6 lightweight hits for header autocomplete                   │
+     │ ────────────────────────────────────────                                │
+     │ Area: Cart (auth)                                                       │
+     │ Method & path: GET /cart, PUT /cart/items/{offerId} {quantity},         │
+     │   DELETE /cart/items/{offerId}, POST /cart/merge                        │
+     │ Notes: prices always re-read server-side                                │
+     │ ────────────────────────────────────────                                │
+     │ Area: Checkout (auth)                                                   │
+     │ Method & path: POST /checkout                                           │
+     │ Notes: reserves keys, creates order + Stripe session →                  │
+     │   {checkout_url}                                                        │
+     │ ────────────────────────────────────────                                │
+     │ Area: Webhook                                                           │
+     │ Method & path: POST /webhooks/stripe                                    │
+     │ Notes: signature-verified; goes straight to Render, not via Vercel      │
+     │ ────────────────────────────────────────                                │
+     │ Area: Orders (auth)                                                     │
+     │ Method & path: GET /orders, GET /orders/{id}                            │
+     │ Notes: keys only returned to owner, only when fulfilled                 │
+     │ ────────────────────────────────────────                                │
+     │ Area:                                                                   │
+     │ Method & path: POST /orders/{id}/keys/{keyId}/reveal                    │
+     │ Notes: marks revealed_at (Eneba-style "reveal key")                     │
+     │ ────────────────────────────────────────                                │
+     │ Area: Admin (role=admin)                                                │
+     │ Method & path: GET /admin/home/blocks, PATCH                            │
+     │   /admin/home/blocks/{id} {position,enabled,config}                     │
+     │ Notes: proves layout is data, not code                                  │
+     │ ────────────────────────────────────────                                │
+     │ Area: Ops                                                               │
+     │ Method & path: GET /healthz                                             │
+     │ Notes: Render health check                                              │
+     │                                                                         │
+     │ 4. Fully backend-driven homepage (deep dive #1)                         │
+     │                                                                         │
+     │ Backend                                                                 │
+     │ - A Go interface: type Provider interface { Type() string; Fetch(ctx    │
+     │   context.Context, cfg json.RawMessage) (any, error) }. Each provider   │
+     │   package registers itself, owns its migrations and tables, and doesn't │
+     │   import other providers. That's the "own service/database" boundary    │
+     │   inside a monolith. Any provider could later move out to its own       │
+     │   service behind the same interface (e.g. an HTTP-backed provider)      │
+     │   without touching the handler or the frontend.                         │
+     │ - GET /home:                                                            │
+     │   a. Read the enabled home_blocks ordered by position.                  │
+     │   b. Fetch all blocks concurrently with errgroup, each with its own     │
+     │      timeout (~800 ms).                                                 │
+     │   c. A block that fails or times out comes back as status:"error" with  │
+     │      no data instead of failing the page, and the error is logged with  │
+     │      the block id.                                                      │
+     │   d. An unknown type is skipped and logged.                             │
+     │ - Per-provider TTL cache in memory: banners 60 s, best sellers 5 min,   │
+     │   deals 30 s. Cache-Control headers go on the response.                 │
+     │ - Every block payload is render-ready: titles, hrefs, image URLs,       │
+     │   prices, discount %, badges and "see all" link all come from the API.  │
+     │ - Changing the page means changing data only: reorder, disable,         │
+     │   retitle, or point a rail at another collection with the admin PATCH   │
+     │   (or a seed edit). No frontend deploy needed.                          │
+     │                                                                         │
+     │ Frontend                                                                │
+     │ - BlockRenderer maps type to a component: hero_banner → carousel,       │
+     │   product_rail → horizontal card rail, deal_grid, collection_tiles.     │
+     │ - The frontend holds only presentation. There are no product IDs,       │
+     │   titles, ordering, URLs or copy in the frontend.                       │
+     │ - Unknown types render nothing. Error blocks render nothing (or a small │
+     │   retry that calls GET /home/blocks/{id}). Skeleton placeholders are    │
+     │   sized per type.                                                       │
+     │ - One shared ProductCard is used by the store, rails and search         │
+     │   results.                                                              │
+     │                                                                         │
+     │ Demo/justification points: flip enabled or position via the admin       │
+     │ endpoint and reload. Kill a provider with an env flag to show isolation │
+     │ (the other blocks still render).                                        │
+     │                                                                         │
+     │ 5. Typo- and partial-tolerant search (solid, not deep)                  │
+     │                                                                         │
+     │ - Postgres pg_trgm (+ unaccent). GIN index on lower(unaccent(title || ' │
+     │   ' || array_to_string(search_aliases,' '))) with gin_trgm_ops.         │
+     │ - The query matches when any of these is true:                          │
+     │   - substring: ILIKE '%q%', which covers partial names ("elden" → Elden │
+     │     Ring)                                                               │
+     │   - word similarity: q <% text (word_similarity, threshold ~0.3), which │
+     │     covers typos ("eldn rign", "cyberpnk")                              │
+     │   - alias hit: "gta" → Grand Theft Auto, "cod" → Call of Duty           │
+     │ - Ranking: exact prefix > substring > word_similarity score >           │
+     │   popularity.                                                           │
+     │ - The same SQL powers /search/suggest (limit 6) and /products?q=        │
+     │   (sort=relevance), so the header dropdown and the store results never  │
+     │   disagree.                                                             │
+     │ - Frontend: a SearchBox in the global Header (on every page) with 200   │
+     │   ms debounce, an AbortController to cancel stale requests, keyboard    │
+     │   navigation and a highlighted match. Enter goes to /store?q=….         │
+     │   Filters, sort and q all live in the URL query string, so results are  │
+     │   shareable and survive a refresh.                                      │
+     │ - Empty state: if nothing matches, show "Did you mean …" using the      │
+     │   closest title by similarity().                                        │
+     │                                                                         │
+     │ 6. Checkout & key delivery (deep dive #2)                               │
+     │                                                                         │
+     │ POST /checkout runs in one transaction:                                 │
+     │ 1. Load the cart. Re-validate that offers are active, and use           │
+     │    server-side prices.                                                  │
+     │ 2. For each item, run SELECT id FROM digital_keys WHERE offer_id=$1 AND │
+     │    status='available' ORDER BY id LIMIT $qty FOR UPDATE SKIP LOCKED.    │
+     │    If fewer keys come back than requested, return 409 listing the short │
+     │    items so the UI can say which ones.                                  │
+     │ 3. Mark the selected keys reserved with order_id and reserved_until =   │
+     │    now()+30m.                                                           │
+     │ 4. Insert the orders row (pending) and the order_items snapshot rows.   │
+     │ 5. Commit. Then create the Stripe Checkout Session with price_data      │
+     │    lines, metadata.order_id, expires_at = reservation end, and the      │
+     │    idempotency key = order id. Store stripe_session_id, clear the cart, │
+     │    and return the URL.                                                  │
+     │    - If Stripe fails, release the keys and mark the order failed.       │
+     │                                                                         │
+     │ POST /webhooks/stripe:                                                  │
+     │ - Verify the signature.                                                 │
+     │ - INSERT INTO stripe_events … ON CONFLICT DO NOTHING. If the event was  │
+     │   already seen, return 200 and stop (replays and retries are safe).     │
+     │ - On checkout.session.completed, run one tx: UPDATE orders SET          │
+     │   status='paid' WHERE id=$1 AND status='pending', then move keys        │
+     │   reserved→sold, then set the order to fulfilled.                       │
+     │ - On checkout.session.expired, release the keys and set the order to    │
+     │   expired.                                                              │
+     │                                                                         │
+     │ Sweeper goroutine (every minute): releases reservations whose           │
+     │ reserved_until passed, for orders still pending, in case a webhook      │
+     │ never arrives.                                                          │
+     │ - Edge case: a payment lands after its keys were released. Try to       │
+     │   allocate fresh keys. If there's no stock, mark the order failed,      │
+     │   which would mean a refund in a real system. Documented in             │
+     │   docs/architecture.md.                                                 │
+     │                                                                         │
+     │ Frontend                                                                │
+     │ - Cart → "Checkout" (RequireAuth redirects to /login?next=/cart) →      │
+     │   Stripe-hosted page → /checkout/success?order=….                       │
+     │ - The success page polls GET /orders/{id} until the order is fulfilled, │
+     │   because the webhook can lag the redirect. Then it shows the keys      │
+     │   masked, with Reveal and Copy buttons. Order history lives at /orders. │
+     │                                                                         │
+     │ Tests (Go, against a real Postgres via docker-compose):                 │
+     │ - 50 goroutines race to buy the last 10 keys: exactly 10 succeed and no │
+     │   key is sold twice.                                                    │
+     │ - The same webhook event replayed twice gives one fulfillment.          │
+     │ - An expired reservation is released by the sweeper.                    │
+     │ - A paid order shows keys to its owner and returns 404 to another user. │
+     │                                                                         │
+     │ 7. Go deep vs keep simple                                               │
+     │                                                                         │
+     │ Area: Homepage block system                                             │
+     │ Level: Deep                                                             │
+     │ Reason: Core architectural requirement of the brief; shows              │
+     │   interface design, concurrency, failure isolation, caching             │
+     │ ────────────────────────────────────────                                │
+     │ Area: Checkout / keys                                                   │
+     │ Level: Deep                                                             │
+     │ Reason: Where money and scarce inventory meet: correctness (no          │
+     │   double-sell, idempotency) is the most defensible engineering          │
+     │   story                                                                 │
+     │ ────────────────────────────────────────                                │
+     │ Area: Search                                                            │
+     │ Level: Medium                                                           │
+     │ Reason: pg_trgm gives real typo tolerance in ~1 index + 1 query; no     │
+     │   need for Elasticsearch/Meilisearch (extra free-tier service,          │
+     │   nothing to learn for the reviewer)                                    │
+     │ ────────────────────────────────────────                                │
+     │ Area: Catalog filters/sort                                              │
+     │ Level: Medium                                                           │
+     │ Reason: Straight SQL with URL-driven state; facets from backend         │
+     │ ────────────────────────────────────────                                │
+     │ Area: Eneba styling                                                     │
+     │ Level: Medium                                                           │
+     │ Reason: Tokens + a handful of faithful components (header, card,        │
+     │   offer row, buttons); not pixel-perfect on every page                  │
+     │ ────────────────────────────────────────                                │
+     │ Area: Auth                                                              │
+     │ Level: Simple but correct                                               │
+     │ Reason: bcrypt + server sessions in httpOnly SameSite=Lax cookie        │
+     │   (revocable, simpler to explain than JWT refresh flows); no OAuth,     │
+     │   email verification or password reset                                  │
+     │ ────────────────────────────────────────                                │
+     │ Area: Seller side                                                       │
+     │ Level: Out of scope                                                     │
+     │ Reason: No seller dashboard / listing creation; sellers, offers,        │
+     │   keys are seeded. Justification: brief is buyer-flow focused (see      │
+     │   its flow diagram)                                                     │
+     │ ────────────────────────────────────────                                │
+     │ Area: Reviews, wishlist, i18n, multi-currency                           │
+     │ Level: Out of scope                                                     │
+     │ Reason: Single currency EUR                                             │
+     │                                                                         │
+     │ No-double-sell guarantees (layered)                                     │
+     │                                                                         │
+     │ 1. Row locks: FOR UPDATE SKIP LOCKED means two concurrent checkouts can │
+     │    never select the same key row. The second one skips to the next      │
+     │    free key instead of waiting.                                         │
+     │ 2. Conditional transitions: every status change checks the state it     │
+     │    expects, and the code verifies rows-affected:                        │
+     │    - available→reserved: WHERE status='available'                       │
+     │    - reserved→sold: WHERE order_id=$1 AND status='reserved'             │
+     │ 3. Schema: a single order_id column plus the CHECK constraint means a   │
+     │    key structurally can't belong to two orders. code is UNIQUE.         │
+     │ 4. Idempotent payment handling: stripe_events PK + UPDATE orders …      │
+     │    WHERE status='pending', so retried or duplicated webhooks are        │
+     │    no-ops.                                                              │
+     │ 5. Aligned expiry: Stripe session expires_at = reserved_until, so a     │
+     │    buyer can't pay for keys that were already released. The rare        │
+     │    late-payment edge case is handled explicitly.                        │
+     │ 6. Proven by the 50-goroutine race test.                                │
+     │                                                                         │
+     │ Auth: simplest that's still secure                                      │
+     │                                                                         │
+     │ - Email + password with bcrypt (cost 12). Generic "invalid email or     │
+     │   password" errors. Small in-memory per-IP rate limit on login.         │
+     │ - Server sessions: a 32-byte random token in an HttpOnly; Secure;       │
+     │   SameSite=Lax cookie. Only its SHA-256 is stored in sessions with an   │
+     │   expiry. Logout deletes the row, so revocation is instant.             │
+     │ - Same-origin via the Vercel rewrite, so there's no CORS and no         │
+     │   third-party-cookie problem.                                           │
+     │ - CSRF: SameSite=Lax blocks cross-site POSTs, and the API only accepts  │
+     │   application/json bodies.                                              │
+     │ - Why not JWT: revocation, refresh tokens and localStorage XSS exposure │
+     │   add moving parts with no benefit at this scale.                       │
+     │                                                                         │
+     │ 8. Cut list if time runs short (cut top first)                          │
+     │                                                                         │
+     │ 1. "Did you mean" + search aliases (plain trigram + substring still     │
+     │    covers typos and partial names)                                      │
+     │ 2. Key reveal tracking (just show keys on the order page)               │
+     │ 3. Guest cart + merge (cart requires sign-in)                           │
+     │ 4. Per-block cache and single-block retry endpoint                      │
+     │ 5. Sweeper goroutine (rely on the checkout.session.expired webhook      │
+     │    alone)                                                               │
+     │ 6. Stripe, replaced by a simulated PaymentProvider behind the same      │
+     │    interface. The brief explicitly allows simulated payment, and        │
+     │    reservation and idempotency logic stay the same.                     │
+     │                                                                         │
+     │ Never cut: public deployment, chat-log export, key-reservation          │
+     │ correctness, backend-driven homepage, auth guard on checkout and        │
+     │ orders, header search.                                                  │
+     │                                                                         │
+     │ 9. Seven-day schedule                                                   │
+     │                                                                         │
+     │ 1. Repo skeleton, docker-compose Postgres, migrations, seed (~60        │
+     │    products, 8 sellers, 2–5 offers each, 5–20 fake keys per offer).     │
+     │    Deploy a "hello" end-to-end (Vercel → Render → Neon) on day 1 to     │
+     │    remove deploy risk.                                                  │
+     │ 2. Catalog, facets, product page, search.                               │
+     │ 3. Homepage registry + 4 providers + BlockRenderer + admin PATCH.       │
+     │ 4. Auth + cart (guest localStorage + merge).                            │
+     │ 5. Checkout, Stripe, webhook, sweeper, orders/keys UI + concurrency     │
+     │    tests.                                                               │
+     │ 6. Eneba styling pass, responsive layout, skeletons, empty and error    │
+     │    states.                                                              │
+     │ 7. Production hardening (env vars, Stripe webhook endpoint on Render,   │
+     │    CORS off since same-origin). Write README and docs/*.md, then export │
+     │    the chat log to docs/ai-log/.                                        │
+     │                                                                         │
+     │ Verification                                                            │
+     │                                                                         │
+     │ - make dev brings up Postgres, the API (:8080) and Vite (:5173, which   │
+     │   proxies /api). make test runs the Go tests, including the concurrency │
+     │   and webhook tests above.                                              │
+     │ - Local Stripe: stripe listen --forward-to                              │
+     │   localhost:8080/api/v1/webhooks/stripe, then pay with test card 4242   │
+     │   4242 4242 4242. Check that the order becomes fulfilled and the keys   │
+     │   reveal.                                                               │
+     │ - Homepage: PATCH a block's position or enabled flag → reload shows the │
+     │   change with no frontend change. Force a provider error → the          │
+     │   remaining blocks still render.                                        │
+     │ - Search: "eldn", "cyberpnk", "gta" each return the expected product.   │
+     │ - Deployed: repeat the purchase flow on the public URL. The Stripe      │
+     │   dashboard (test mode) shows the webhook delivered with 2xx.           │
+     ╰─────────────────────────────────────────────────────────────────────────╯
+
+● The deep dives have changed to search and the product page with seller offers.
+  I'll update the plan to match, then write both files once you approve it.
+
+● Updated plan
+  ⎿  /plan to preview
+
+● I've revised the plan to make search and the product page with multi-seller
+  offers the deep dives, with checkout and the homepage kept simple. Once you
+  approve, I'll write the architecture doc and CLAUDE.md in the new repo. 
+  · summary
+
+● Approved Claude's plan
+  ⎿  Plan saved to: ~/.claude/plans/precious-squishing-teapot-of-58cd819e-d3b9-4
+     77f-906e-d6e132a77931.md · /plan to edit
+     Plan: write docs/ARCHITECTURE.md + CLAUDE.md for the Eneba marketplace
+
+     Context
+
+     This is the Eneba Intern Assignment 2027 (brief at ~/Downloads/Eneba 
+     Internship Assignment.pdf), due in 7 days. The user wants the agreed
+     architecture saved into the repo, plus a CLAUDE.md of project conventions,
+     before writing any code.
+     Change from the earlier draft: the deep dives are now search and the
+     product page with multi-seller offers. The homepage and checkout become
+     "solid but simple", though key-reservation correctness stays because it's
+     cheap and non-negotiable.
+
+     Other decisions, unchanged:
+     - Modular-monolith homepage providers.
+     - Vercel (FE) + Render (Go API) + Neon (Postgres), with /api rewritten on
+       Vercel so cookies are same-origin.
+     - React + TS (Vite), Go REST, Postgres, Stripe test mode.
+
+     What gets created
+
+     Repo root: ~/Projects/eneba-marketplace/ (new; ~/Projects is empty). Only
+     two files in this step. No code, no git init unless asked.
+     1. docs/ARCHITECTURE.md, with the content outlined below.
+     2. CLAUDE.md, with the content outlined further below.
+
+     ---
+
+     docs/ARCHITECTURE.md contents
+
+     Scope decisions (short, at the top)
+
+     - Deep:
+       - Search: typo- and partial-tolerant, ranked, consistent across header
+         autocomplete and the store, with measurable test cases.
+       - Product page with multi-seller offers: the core of a marketplace and
+         what makes Eneba different from a plain shop.
+         These sit directly on the brief's purchase entry points
+         (homepage/search → product page). They are also data-modelling and
+         query problems that can be defended line by line.
+     - Simple but correct:
+       - Homepage: block registry, no caching or admin UI.
+       - Checkout: Stripe Checkout + webhook. Key reservation stays lock-safe,
+         but there's no sweeper or late-payment recovery.
+       - Auth: sessions + bcrypt.
+       - Catalog filters.
+       - Styling: tokens + key components.
+     - Out of scope: seller dashboard (sellers, offers and keys are seeded),
+       reviews, wishlist, i18n, multi-currency (EUR only), OAuth, password
+       reset.
+     - Cut order if late:
+       a. Search analytics
+       b. Price-history sparkline
+       c. Guest cart merge
+       d. "Other editions" switcher
+       e. Stripe → simulated PaymentProvider (the brief allows it)
+     - Never cut: deployment, chat log, key correctness, header search, auth
+       guard.
+
+     1. Monorepo structure
+
+     frontend/ (src/api, blocks, components, pages, auth, styles/tokens.css,
+     vercel.json), backend/ (cmd/api, cmd/seed, migrations/,
+     internal/{config,db,httpx,auth,catalog,search,product,cart,checkout,orders,
+     home/{registry,handler,providers/*}}), docs/ (ARCHITECTURE.md, api.md,
+     ai-log/), docker-compose.yml, Makefile.
+     Libraries:
+     - Go: chi, pgx/v5 with hand-written SQL, goose, stripe-go, bcrypt.
+     - Frontend: react-router, TanStack Query, CSS Modules + tokens.
+
+     2. Data model
+
+     - Catalog:
+       - platforms, regions
+       - products (one SKU = game + platform + region): slug, title, 
+         description, cover_url, kind, platform_id, region_id, msrp_cents, 
+         game_group, search_aliases[], seed_popularity
+       - sellers (rating, sales_count, joined_at)
+       - offers (product_id, seller_id, price_cents, is_active,
+         UNIQUE(product_id, seller_id))
+       - offer_price_history (offer_id, price_cents, recorded_at), for the
+         product-page sparkline
+       - digital_keys (offer_id, code UNIQUE, status, order_id, reserved_until,
+         with CHECK((status='available') = (order_id IS NULL))). Stock is
+         derived from this, never stored as a counter.
+     - Why offers ≠ products: a product is what is sold, stored once. An offer
+       is who sells it, at what price, with what stock. Merging them would
+       duplicate products per seller and break search and the single product
+       page. Cart items and keys reference offer_id.
+     - Users/commerce: users, sessions(token_hash, …),
+       carts/cart_items(offer_id, qty), orders(status, stripe_session_id 
+       UNIQUE), order_items (price/title/seller snapshot),
+       stripe_events(event_id PK).
+     - Homepage: home_blocks(position, type, title, enabled, config jsonb) plus
+       provider-owned tables banners, deals, collections/collection_items. Best
+       sellers are aggregated from order_items, falling back to seed_popularity.
+     - Search: search_queries(q, result_count, created_at) for zero-result
+       analytics (cuttable).
+
+     3. REST endpoints (/api/v1)
+
+     - Auth: register / login / logout / me.
+     - Home: GET /home.
+     - Catalog: GET 
+       /products?q&platform&region&kind&min_price&max_price&sort&page, GET 
+       /facets.
+     - Product: GET /products/{slug} returns details + offers + editions (same
+       game_group, other platform/region). GET 
+       /products/{slug}/offers?sort=price|rating|sales&in_stock=1. GET 
+       /offers/{id}/price-history.
+     - Search: GET /search/suggest?q.
+     - Cart (auth): GET / PUT item / DELETE item / POST merge.
+     - Checkout (auth): POST /checkout, POST /webhooks/stripe.
+     - Orders (auth): GET /orders, GET /orders/{id}.
+     - GET /healthz.
+
+     4. Backend-driven homepage (simple)
+
+     - A Go Provider interface (Type(), Fetch(ctx, cfg)), one package per block
+       type, each owning its own tables.
+     - GET /home reads the layout, fetches all blocks concurrently with
+       per-block timeouts, and marks a failed block status:"error" instead of
+       failing the page.
+     - Payloads are render-ready.
+     - The frontend BlockRenderer maps type → component and ignores unknown
+       types. There's no content, ordering or IDs in the frontend. Changing the
+       homepage means changing rows in home_blocks.
+
+     5. Search (deep)
+
+     - pg_trgm + unaccent, with a GIN trigram index on the normalized title + 
+       aliases.
+     - A row matches on any of:
+       - prefix
+       - substring (ILIKE, for partial names)
+       - word_similarity (<%, threshold ~0.3, for typos)
+       - alias hit ("gta", "cod", "rdr2")
+     - Ranking is a single score expression: exact > prefix > substring >
+       similarity, then popularity as tie-breaker. The score is documented and
+       unit-tested.
+     - Query normalization: lowercase, strip punctuation, collapse whitespace,
+       roman ↔ arabic numerals ("gta 5" ↔ "gta v").
+     - One SQL builder serves both /search/suggest (6 hits, title + cover +
+       lowest price) and /products?q= (relevance sort combined with filters), so
+       the two can't disagree.
+     - Zero results trigger a "Did you mean …" suggestion (closest similarity()
+       title), and the query is logged to search_queries.
+     - Frontend:
+       - header SearchBox on every page
+       - 200 ms debounce and AbortController
+       - keyboard navigation and highlighted match
+       - Enter → /store?q=
+       - all store state in the URL
+     - Tests: a table-driven Go test of ~25 queries (typos, partials, aliases,
+       numerals, accents, empty or garbage input) asserting the expected top
+       result. EXPLAIN check that the GIN index is used on ~5k seeded products.
+
+     6. Product page with multi-seller offers (deep)
+
+     - The header shows cover, title, platform/region badges, a
+       region-activation note, the lowest price, and "you save X%" vs MSRP.
+     - Editions switcher: other platform/region SKUs of the same game_group, as
+       on Eneba.
+     - Offers table:
+       - Each row shows seller name, rating, sales count, stock, price, and an
+         "Add to cart" button for that specific offer.
+       - Sortable by price / rating / sales, with an in-stock toggle. Sort lives
+         in the URL.
+       - The best price is highlighted and becomes the primary CTA. Out-of-stock
+         offers are shown disabled at the bottom.
+     - Price sparkline of the lowest offer price over time, from
+       offer_price_history (cuttable).
+     - Correctness:
+       - Stock is computed from available keys in the same query.
+       - The cart stores offer_id, and price is re-read server-side at checkout.
+       - If an offer's price changed since it was added, the cart shows the
+         change.
+     - Tests: handler tests for offer sorting, stock counts, inactive offers
+       hidden, and 404 on unknown slug.
+
+     7. Checkout & keys (simple but correct)
+
+     - POST /checkout runs one transaction:
+       a. Validate the cart and re-read server prices.
+       b. Reserve keys with SELECT … FOR UPDATE SKIP LOCKED + conditional
+          updates. If there aren't enough keys, return 409 naming the items.
+       c. Create the pending order + snapshot items.
+       d. Create the Stripe Checkout Session (idempotency key = order id,
+          expires_at = reservation end).
+     - Webhook:
+       - Verify the signature, then dedupe via stripe_events.
+       - completed → order paid→fulfilled, keys reserved→sold, with conditional
+         WHERE clauses.
+       - expired → release keys.
+     - The success page polls the order until it's fulfilled, then shows keys
+       with Reveal and Copy.
+     - Test: a 50-goroutine race for 10 keys must end with exactly 10 sold.
+
+     8. Auth (simple but secure)
+
+     - bcrypt + server sessions.
+     - Random token in an HttpOnly; Secure; SameSite=Lax cookie; only its
+       SHA-256 is stored, so logout revokes it.
+     - Same-origin via the Vercel rewrite (no CORS).
+     - JSON-only API + SameSite for CSRF.
+     - Login rate limit and generic error messages.
+     - RequireAuth middleware on the backend and a route guard on the frontend.
+
+     9. Seven-day schedule
+
+     1. Skeleton, DB, migrations, seed, and a hello-world deployment across
+        Vercel, Render and Neon.
+     2. Catalog + search (deep).
+     3. Product page + offers (deep).
+     4. Homepage blocks + auth.
+     5. Cart + checkout + keys.
+     6. Styling, responsive layout, empty and error states.
+     7. Hardening, docs, chat-log export.
+
+     Verification
+
+     - make dev and make test work.
+     - Search cases like "eldn", "cyberpnk", "gta 5" return the right product.
+     - The product page sorts offers and the editions switcher works.
+     - A Stripe test card buys a key end-to-end on the deployed URL.
+     - Editing home_blocks changes the homepage without a frontend deploy.
+
+     ---
+
+     CLAUDE.md contents
+
+     - Project: one paragraph. Eneba-style marketplace for the internship
+       assignment; link to docs/ARCHITECTURE.md as the source of truth for
+       scope.
+     - Stack: React + TS (Vite), TanStack Query, react-router, CSS Modules +
+       tokens.css. Go (chi, pgx/v5, goose, stripe-go). Postgres 17 (pg_trgm,
+       unaccent). Stripe test mode. Deployed on Vercel / Render / Neon.
+     - Folder structure: a condensed tree from §1 with one line per directory.
+     - How to run:
+       - docker compose up -d db, make migrate, make seed
+       - make api (:8080), make web (:5173, proxies /api)
+       - make test
+       - stripe listen --forward-to localhost:8080/api/v1/webhooks/stripe
+       - required env vars: DATABASE_URL, SESSION_SECRET, STRIPE_SECRET_KEY,
+         STRIPE_WEBHOOK_SECRET, FRONTEND_URL
+     - Code style:
+       - Go: plain readable code over clever abstractions; hand-written SQL in
+         the package that owns the table; gofmt/go vet clean; errors wrapped
+         with context; handlers thin, logic in package functions.
+       - Frontend: functional components; typed API client in src/api; no
+         hardcoded content that should come from the backend; design values only
+         via tokens.
+       - Small focused commits.
+     - Rules:
+       - Always write tests for backend handlers (httptest against a real test
+         Postgres; table-driven).
+       - Explain non-obvious decisions in comments: the why, not the what.
+         Examples: locking, ranking weights, idempotency.
+       - Prices are integer cents. Server-side prices are always authoritative.
+       - Never log key codes or secrets.
+       - The user must be able to explain every line, so prefer simple code and
+         flag anything non-obvious.
+       - Keep docs/ai-log/ updated; the chat history is a required deliverable.
+
+     After approval
+
+     1. Create ~/Projects/eneba-marketplace/docs/ARCHITECTURE.md and
+        ~/Projects/eneba-marketplace/CLAUDE.md with the content above.
+     2. Update the memory note eneba-internship-assignment.md: the deep dives
+        are search + product page, and the repo path.
+     3. Verify by reading both files back for consistency. Expect the make
+        targets to be referenced but not yet existing; they're created on day 1.
+
+● Write(~/Projects/eneba-marketplace/docs/ARCHITECTURE.md)
+  ⎿  Wrote 270 lines to ~/Projects/eneba-marketplace/docs/ARCHITECTURE.md
+       1 # Architecture: Eneba-style marketplace
+       2 
+       3 Eneba Intern Assignment 2027. Stack: React + TypeScript (Vite),
+         Go REST API, PostgreSQL, Stripe (test mode).
+       4 Hosting: Vercel (frontend), Render (Go API), Neon (Postgres).
+       5 
+       6 ---
+       7 
+       8 ## Scope decisions
+       9 
+     … +261 lines (ctrl+o to expand)
+
+● Write(~/Projects/eneba-marketplace/CLAUDE.md)
+  ⎿  Wrote 77 lines to ~/Projects/eneba-marketplace/CLAUDE.md
+       1 # CLAUDE.md
+       2 
+       3 ## Project
+       4 An Eneba-style digital-key marketplace built for the Eneba Inter
+         n Assignment 2027 (7-day deadline). Parts:
+       5 - store with filters and search
+       6 - backend-driven homepage blocks
+       7 - typo-tolerant search
+       8 - product page with multi-seller offers
+       9 - cart → Stripe test checkout → digital key delivery
+     … +68 lines (ctrl+o to expand)
+
+  Wrote 1 memory (ctrl+o to expand)
+
+● I created a new repo folder at ~/Projects/eneba-marketplace/ with two files:
+  docs/ARCHITECTURE.md and CLAUDE.md.
+
+  docs/ARCHITECTURE.md opens with Scope decisions:
+  - Deep: search, and the product page with multi-seller offers. Each has a
+    short justification tied to the purchase flow in the brief.
+  - Simple but correct: homepage, checkout, auth, catalog filters and styling.
+  - Out of scope: seller dashboard, reviews, wishlist, extra languages and
+    currencies, OAuth, password reset.
+  - Cut order if you run late, plus a "never cut" list.
+
+  The rest of the document covers:
+  - folder structure
+  - the data model, including why offers are a separate table from products
+  - the REST endpoints
+  - the backend-driven homepage
+  - the search design and its tests
+  - the product page and offers table
+  - checkout, including the six safeguards that stop a key being sold twice
+  - auth, and why it uses sessions instead of JWT
+  - the 7-day schedule and a verification checklist
+
+  CLAUDE.md holds the project conventions:
+  - the stack and folder map
+  - how to run things: Docker Postgres, migrate, seed, API, web, tests, and
+    Stripe webhooks locally
+  - the environment variables the backend needs
+  - Go and frontend code style
+  - the rules you asked for: always write tests for backend handlers, and
+    explain non-obvious decisions in comments. It also has a few marketplace
+    rules, such as server prices always win, key status changes must be checked,
+    and key codes are never logged.
+
+  Not done yet:
+  - CLAUDE.md refers to make commands and docker compose, but the Makefile and
+    docker-compose.yml don't exist yet; they're planned for day 1.
+  - I haven't run git init.
+
+  I also updated my saved notes on this project with the repo path and your new
+  deep dives.
+
+  Next step is day 1: the project skeleton, database setup and seed data, and a
+  first deploy to Vercel, Render and Neon. Say when you want to start.
+
+✻ Crunched for 4m 57s · done 10:46 PM
+
+❯ /export                                                                       
+  ⎿  Conversation exported to /home/arijusb/2026-11-26-224645-local-command-cave
+     atthe-command-below-was-run-d.txt
+
+❯ c                                                                             
+
+● I'm not sure what "c" means here. Did you mean one of these?
+
+  1. Continue: start day 1. That's the project skeleton (Makefile,
+     docker-compose.yml, Go module and API stub, Vite app), the first migrations
+     and seed data, and preparing the Vercel/Render/Neon deploy.
+  2. Copy the export: move the chat log you just exported (/home/arijusb/2026-11
+     -26-224645-local-command-caveatthe-command-below-was-run-d.txt) into
+     ~/Projects/eneba-marketplace/docs/ai-log/ as a .md file, with a clear name
+     like 01-planning.md.
+
+  I'd do both: save the log now so it isn't lost, then start day 1. Reply
+  "both", "1" or "2".
+
+✻ Cogitated for 5s · done 10:48 PM
+❯ /cd /home/arijusb/Documents/GitHub/eneba-interview/ 
+  ⎿  Moved to /home/arijusb/Documents/GitHub/eneba-interview
+
+❯ move all files to /Documents/GitHub/eneba-interview                           
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Target repo is empty, so nothing gets overwritten. Moving the files, and
+  putting the exported planning chat into docs/ai-log/ too since it's a required
+  deliverable:
+
+● Bash(set -e
+      SRC=/home/arijusb/Projects/eneba-marketplace…)
+  ⎿  mv: cannot stat '/home/arijusb/2026-11-26-224645-local-command-caveatt
+     he-command-below-was-run-d.txt': No such file or directory
+     /home/arijusb/Documents/GitHub/eneba-interview/CLAUDE.md
+     /home/arijusb/Documents/GitHub/eneba-interview/docs/ARCHITECTURE.md
+  ⎿  Created CLAUDE.md +77
+       1 +# CLAUDE.md                                                    
+       2 +                                                               
+       3 +## Project                                                     
+       4 +An Eneba-style digital-key marketplace built for the Eneba Inte
+         +rn Assignment 2027 (7-day deadline). Parts:                    
+       5 +- store with filters and search                                
+       6 +- backend-driven homepage blocks                               
+       7 +- typo-tolerant search                                         
+       8 +- product page with multi-seller offers                        
+       9 +- cart → Stripe test checkout → digital key delivery           
+      10 +- auth                                                         
+      11 +- Eneba styling                                                
+      12 +                                                               
+      13 +**`docs/ARCHITECTURE.md` is the source of truth** for the data 
+         +model, endpoints and scope decisions. Read it before adding fea
+         +tures, and update it when a decision changes.                  
+      14 +                                                               
+      15 +Deep-dive areas: **search** and the **product page with multi-s
+         +eller offers**. Everything else stays simple but correct.      
+      16 +                                                               
+      17 +## Stack                                                       
+      18 +- **Frontend:** React + TypeScript (Vite), react-router, @tanst
+         +ack/react-query, CSS Modules + `src/styles/tokens.css`         
+      19 +- **Backend:** Go, chi, pgx/v5 (hand-written SQL), goose migrat
+         +ions, stripe-go, bcrypt                                        
+      20 +- **Database:** PostgreSQL 17 with `pg_trgm` and `unaccent`    
+      21 +- **Payments:** Stripe test mode (Checkout + webhook)          
+      22 +- **Hosting:** Vercel (frontend, rewrites `/api/*` to the API),
+         + Render (Go API), Neon (Postgres)                              
+      23 +                                                               
+      24 +## Folder structure                                            
+      25 +```                                                            
+      26 +frontend/src/api/         typed API client + response types (on
+         +e file per domain)                                             
+      27 +frontend/src/blocks/      homepage block components + BlockRend
+         +erer                                                           
+      28 +frontend/src/components/  shared UI (Header/SearchBox, ProductC
+         +ard, OfferRow, …)                                              
+      29 +frontend/src/pages/       route-level pages                    
+      30 +frontend/src/auth/        AuthContext + RequireAuth            
+      31 +frontend/src/styles/      tokens.css (all colors, type, spacing
+         +, radii)                                                       
+      32 +backend/cmd/api/          API entrypoint                       
+      33 +backend/cmd/seed/         demo data seeder                     
+      34 +backend/migrations/       goose SQL migrations                 
+      35 +backend/internal/<domain> one package per domain: auth, catalog
+         +, search, product, cart, checkout, orders, home                
+      36 +backend/internal/home/providers/  one package per homepage bloc
+         +k type                                                         
+      37 +docs/                     ARCHITECTURE.md, api.md, ai-log/ (age
+         +nt chat history)                                               
+      38 +```                                                            
+      39 +                                                               
+      40 +## How to run                                                  
+     … +37 lines (ctrl+o to expand)
+  ⎿  Created docs/ARCHITECTURE.md +270
+        1 +# Architecture: Eneba-style marketplace                       
+        2 +                                                              
+        3 +Eneba Intern Assignment 2027. Stack: React + TypeScript (Vite)
+          +, Go REST API, PostgreSQL, Stripe (test mode).                
+        4 +Hosting: Vercel (frontend), Render (Go API), Neon (Postgres). 
+        5 +                                                              
+        6 +---                                                           
+        7 +                                                              
+        8 +## Scope decisions                                            
+        9 +                                                              
+       10 +The brief says *"a few features done extensively beat many fit
+          +ting minimal requirements."* So I picked two areas to go deep 
+          +on. Everything else is built to be correct but kept simple.   
+       11 +                                                              
+       12 +### Deep                                                      
+       13 +| Area | Why |                                                
+       14 +|---|---|                                                     
+       15 +| **Search** | It's an entry point to every purchase (see the 
+          +brief's flow diagram) and has to work from anywhere in the app
+          +. Typo and partial-name tolerance is a real ranking problem, s
+          +olved inside Postgres and measurable with test cases. |       
+       16 +| **Product page with multi-seller offers** | This is what mak
+          +es a *marketplace* different from a plain shop: one product, m
+          +any sellers competing on price, rating and stock. The data mod
+          +el (products vs offers vs keys) and the queries behind it are 
+          +the core of the app. |                                        
+       17 +                                                              
+       18 +### Simple but correct                                        
+       19 +| Area | What "simple" means here |                           
+       20 +|---|---|                                                     
+       21 +| Homepage | Fully backend-driven block registry. No caching l
+          +ayer or admin UI; the layout changes by editing `home_blocks` 
+          +rows. |                                                       
+       22 +| Checkout | Stripe Checkout + webhook. Key reservation is sti
+          +ll lock-safe (no key is ever sold twice). No background sweepe
+          +r, no recovery for payments that arrive late. |               
+       23 +| Auth | Email + password with bcrypt, server-side sessions in
+          + an httpOnly cookie. No OAuth, email verification or password 
+          +reset. |                                                      
+       24 +| Catalog filters | Plain SQL filters/sort driven by URL state
+          +. |                                                           
+       25 +| Styling | Design tokens + faithful core components (header, 
+          +product card, offer row, buttons). Not pixel-perfect on every 
+          +page. |                                                       
+       26 +                                                              
+       27 +### Out of scope                                              
+       28 +Seller dashboard (sellers, offers and keys are seeded), review
+          +s, wishlist, i18n, multi-currency (EUR only), OAuth, password 
+          +reset.                                                        
+       29 +                                                              
+       30 +### Cut order if time runs short                              
+       31 +1. Search analytics (`search_queries`)                        
+       32 +2. Price-history sparkline                                    
+       33 +3. Guest cart merge (cart then requires sign-in)              
+       34 +4. "Other editions" switcher                                  
+       35 +5. Stripe → simulated `PaymentProvider` behind the same interf
+          +ace (the brief allows simulated payment)                      
+       36 +                                                              
+       37 +**Never cut:** public deployment, chat-log export, key-reserva
+          +tion correctness, header search, auth guard on checkout and or
+          +ders.                                                         
+       38 +                                                              
+       39 +---                                                           
+       40 +                                                              
+     … +230 lines (ctrl+o to expand)
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● I moved both files into the repo:
+
+  - /home/arijusb/Documents/GitHub/eneba-interview/CLAUDE.md
+  - /home/arijusb/Documents/GitHub/eneba-interview/docs/ARCHITECTURE.md
+
+  The old ~/Projects/eneba-marketplace folder is gone. The repo has no commits
+  yet, and I haven't committed anything.
+
+  I didn't move the chat export you made with /export. It's no longer in your
+  home folder; it's now at /home/arijusb/Documents/[rompts/2026-11-26-224645-loc
+  al-command-caveatthe-command-below-was-run-d.txt. Since you seem to have put
+  it there on purpose, I left it alone. The folder name [rompts looks like a
+  typo for "prompts".
+
+  I can copy it into docs/ai-log/01-planning.md so the chat history ships with
+  the repo, which the brief requires. Should I?
+
+✻ Worked for 15s · done 11:00 PM
+
+❯ no, leave it there and put all exports into that folder. start day 1          
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● First, recording where exports go, and fixing CLAUDE.md, which currently says
+  docs/ai-log/:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Bash(sed -i \
+       -e 's|^docs/                     ARCHITECTURE.md, api.md, ai-log/ (agent
+      chat history)|docs/                     ARCHITECTURE.md, api.md|' \…)
+  ⎿  docs/ARCHITECTURE.md:260:| 7 | Hardening, README / docs, final chat-lo
+     g export (kept in `~/Documents/[rompts/`) |
+     CLAUDE.md:77:- Agent chat exports (`/export`) are saved to `~/Document
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated CLAUDE.md +2 -2
+      34  backend/migrations/       goose SQL migrations
+      35  backend/internal/<domain> one package per domain: auth, catalog
+          , search, product, cart, checkout, orders, home
+      36  backend/internal/home/providers/  one package per homepage bloc
+          k type
+      37 -docs/                     ARCHITECTURE.md, api.md, ai-log/ (age
+         -nt chat history)                                               
+      37 +docs/                     ARCHITECTURE.md, api.md              
+      38  ```
+      39 
+      40  ## How to run
+     ...
+      74  - Every digital-key status change must be conditional (`WHERE s
+          tatus = …`) and checked for rows affected.
+      75  - Never log digital-key codes, passwords, session tokens or Str
+          ipe secrets.
+      76  - The author must be able to explain every line. Prefer the sim
+          pler solution, and point out anything non-obvious when proposin
+          g it.
+      77 -- Keep `docs/ai-log/` updated. The full agent chat history is a
+         - required deliverable.                                         
+      77 +- Agent chat exports (`/export`) are saved to `~/Documents/[rom
+         +pts/`, outside the repo. Don't move or copy them. The full chat
+         + history is a required deliverable.                            
+  ⎿  Updated docs/ARCHITECTURE.md +2 -2
+      62  │       ├── product/                product detail, offers, edi
+          tions, price history
+      63  │       ├── cart/  checkout/  orders/
+      64  │       └── home/                   registry.go, handler.go, pr
+          oviders/{banner,bestsellers,deals,collection}
+      65 -├── docs/                     ARCHITECTURE.md, api.md, ai-log/ 
+         -(exported agent chat history)                                  
+      65 +├── docs/                     ARCHITECTURE.md, api.md          
+      66  ├── docker-compose.yml        local Postgres 17
+      67  └── Makefile
+      68  ```
+     ...
+      257  | 4 | Homepage blocks + auth |
+      258  | 5 | Cart + checkout + keys |
+      259  | 6 | Eneba styling pass, responsive layout, empty and error s
+           tates |
+      260 -| 7 | Hardening, README / docs, chat-log export to `docs/ai-lo
+          -g/` |                                                         
+      260 +| 7 | Hardening, README / docs, final chat-log export (kept in
+          + `~/Documents/[rompts/`) |                                    
+      261 
+      262  ---
+      263 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the backend skeleton. First I'll check whether port 5432 is already taken
+  by a local Postgres:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Write(docker-compose.yml)
+  ⎿  Wrote 22 lines to docker-compose.yml
+       1 services:
+       2   db:
+       3     image: postgres:17-alpine
+       4     environment:
+       5       POSTGRES_USER: eneba
+       6       POSTGRES_PASSWORD: eneba
+       7       POSTGRES_DB: eneba
+       8     ports:
+       9       - "5432:5432"
+      10     volumes:
+     … +12 lines (ctrl+o to expand)
+
+● Write(scripts/init-test-db.sql)
+  ⎿  Wrote 2 lines to scripts/init-test-db.sql
+      1 -- Runs once, when the Postgres volume is first created.
+      2 CREATE DATABASE eneba_test OWNER eneba;
+
+● Write(.gitignore)
+  ⎿  Wrote 22 lines to .gitignore
+      1 # env / secrets
+      2 .env
+      3 .env.*
+      4 !.env.example
+      5 
+      6 # Go
+      7 backend/bin/
+      8 *.test
+      9 coverage.out
+     … +13 lines (ctrl+o to expand)
+
+● Write(backend/.env.example)
+  ⎿  Wrote 18 lines to backend/.env.example
+      1 # Copy to backend/.env for local development (it is gitignored).
+      2 # On Render these are set in the dashboard instead.
+      3 
+      4 # Local docker-compose database. On Neon use the pooled connectio
+        n string
+      5 # and keep sslmode=require.
+      6 DATABASE_URL=postgres://eneba:eneba@localhost:5432/eneba?sslmode=
+        disable
+      7 
+      8 # Separate database used by `make test` (created by scripts/init-
+     … +11 lines (ctrl+o to expand)
+
+● Write(backend/internal/config/config.go)
+  ⎿  Wrote 37 lines to backend/internal/config/config.go
+       1 // Package config reads all runtime settings from environment va
+         riables.
+       2 // Locally the Makefile loads backend/.env; on Render they come 
+         from the dashboard.
+       3 package config
+       4 
+       5 import (
+       6   "fmt"
+       7   "os"
+       8 )
+     … +29 lines (ctrl+o to expand)
+
+● Write(backend/internal/db/db.go)
+  ⎿  Wrote 66 lines to backend/internal/db/db.go
+       1 // Package db owns the Postgres connection pool and schema migra
+         tions.
+       2 package db
+       3 
+       4 import (
+       5   "context"
+       6   "database/sql"
+       7   "fmt"
+       8   "time"
+       9 
+     … +57 lines (ctrl+o to expand)
+
+● Write(backend/migrations/embed.go)
+  ⎿  Wrote 8 lines to backend/migrations/embed.go
+      1 // Package migrations embeds the SQL migration files into the Go 
+        binary,
+      2 // so the deployed API can migrate its own database without shipp
+        ing files.
+      3 package migrations
+      4 
+      5 import "embed"
+      6 
+      7 //go:embed *.sql
+      8 var FS embed.FS
+
+● Now the schema, split into one migration file per domain:
+
+● Write(backend/migrations/00001_extensions.sql)
+  ⎿  Wrote 12 lines to backend/migrations/00001_extensions.sql
+       1 -- +goose Up
+       2 -- pg_trgm + unaccent power typo-tolerant search (day 2).
+       3 -- citext gives case-insensitive emails without lower() everywhe
+         re.
+       4 -- All three are available on Neon.
+       5 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+       6 CREATE EXTENSION IF NOT EXISTS unaccent;
+       7 CREATE EXTENSION IF NOT EXISTS citext;
+       8 
+       9 -- +goose Down
+     … +3 lines (ctrl+o to expand)
+
+● Write(backend/migrations/00002_catalog.sql)
+  ⎿  Wrote 107 lines to backend/migrations/00002_catalog.sql
+       1 -- +goose Up
+       2 
+       3 CREATE TABLE platforms (
+       4     id       smallserial PRIMARY KEY,
+       5     slug     text NOT NULL UNIQUE,
+       6     name     text NOT NULL,
+       7     icon_url text
+       8 );
+       9 
+      10 CREATE TABLE regions (
+     … +97 lines (ctrl+o to expand)
+
+● Write(backend/migrations/00003_users.sql)  ⎿  Wrote 23 lines to backend/migrations/00003_users.sql
+      1 -- +goose Up
+      2 
+      3 CREATE TABLE users (
+      4     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      5     email         citext NOT NULL UNIQUE,
+      6     password_hash text NOT NULL,
+      7     display_name  text NOT NULL,
+      8     created_at    timestamptz NOT NULL DEFAULT now()
+      9 );
+     … +14 lines (ctrl+o to expand)
+
+● Write(backend/migrations/00004_commerce.sql)
+  ⎿  Wrote 68 lines to backend/migrations/00004_commerce.sql
+       1 -- +goose Up
+       2 
+       3 CREATE TABLE carts (
+       4     id         bigserial PRIMARY KEY,
+       5     user_id    uuid NOT NULL UNIQUE REFERENCES users (id) ON DEL
+         ETE CASCADE,
+       6     updated_at timestamptz NOT NULL DEFAULT now()
+       7 );
+       8 
+       9 -- Cart items point at an offer (a specific seller), not a produ
+     … +60 lines (~3 KB) (ctrl+o to expand)
+
+● Write(backend/migrations/00005_home.sql)
+  ⎿  Wrote 58 lines to backend/migrations/00005_home.sql
+       1 -- +goose Up
+       2 
+       3 -- Homepage layout only: which blocks appear, in what order, wit
+         h what
+       4 -- settings. The content itself comes from each block's provider
+          tables below.
+       5 CREATE TABLE home_blocks (
+       6     id       serial PRIMARY KEY,
+       7     position integer NOT NULL,
+       8     type     text NOT NULL, -- matches a registered Go provider,
+     … +51 lines (~2 KB) (ctrl+o to expand)
+
+● Next, the HTTP layer: JSON helpers, the health endpoint, the router and the
+  entrypoints.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(backend/internal/httpx/json.go)
+  ⎿  Wrote 43 lines to backend/internal/httpx/json.go
+      1 // Package httpx holds small HTTP helpers shared by every handler
+        , so all
+      2 // endpoints answer in the same JSON shape.
+      3 package httpx
+      4 
+      5 import (
+      6   "encoding/json"
+      7   "log/slog"
+      8   "net/http"
+      9 )
+     … +34 lines (ctrl+o to expand)
+
+● Write(backend/internal/health/health.go)
+  ⎿  Wrote 37 lines to backend/internal/health/health.go
+      1 // Package health exposes GET /api/v1/healthz, used by Render's h
+        ealth check
+      2 // and by the frontend's day-1 "is everything connected" check.
+      3 package health
+      4 
+      5 import (
+      6   "context"
+      7   "log/slog"
+      8   "net/http"
+      9   "time"
+     … +28 lines (ctrl+o to expand)
+
+● Write(backend/internal/server/server.go)
+  ⎿  Wrote 39 lines to backend/internal/server/server.go
+       1 // Package server wires every domain's handlers into one router.
+       2 // It is the only package that knows about all the others.
+       3 package server
+       4 
+       5 import (
+       6   "net/http"
+       7 
+       8   "github.com/go-chi/chi/v5"
+       9   "github.com/go-chi/chi/v5/middleware"
+      10   "github.com/jackc/pgx/v5/pgxpool"
+     … +29 lines (ctrl+o to expand)
+
+● Write(backend/cmd/api/main.go)
+  ⎿  Wrote 76 lines to backend/cmd/api/main.go
+       1 // Command api runs the marketplace REST API.
+       2 package main
+       3 
+       4 import (
+       5   "context"
+       6   "errors"
+       7   "log/slog"
+       8   "net/http"
+       9   "os"
+      10   "os/signal"
+     … +66 lines (ctrl+o to expand)
+
+● Write(backend/cmd/migrate/main.go)
+  ⎿  Wrote 34 lines to backend/cmd/migrate/main.go
+      1 // Command migrate applies pending migrations and exits. The API 
+        also does
+      2 // this on startup; this command exists for `make migrate` and fo
+        r running
+      3 // against Neon from a laptop.
+      4 package main
+      5 
+      6 import (
+      7   "context"
+      8   "log/slog"
+     … +26 lines (ctrl+o to expand)
+
+● Now the seed data. I'm using real game titles with Steam CDN cover art so the
+  demo looks like Eneba. All seller names are made up.
+
+● Write(backend/internal/seed/data.go)
+  ⎿  Wrote 158 lines to backend/internal/seed/data.go
+       1 package seed
+       2 
+       3 // Static reference data for the demo catalog. Real game titles 
+         and Steam
+       4 // CDN artwork make the store look like Eneba; sellers are ficti
+         onal.
+       5 
+       6 type platformSeed struct {
+       7   Slug, Name string
+       8   Device     string // shown in the SKU title: "Elden Ring (PC) 
+     … +151 lines (~13 KB) (ctrl+o to expand)
+
+● Now the seeder logic itself:
+
+● Write(backend/internal/seed/seed.go)
+  ⎿  Wrote 472 lines to backend/internal/seed/seed.go
+       1 // Package seed fills the database with a deterministic demo cat
+         alog:
+       2 // platforms, regions, sellers, products (SKUs), offers, price h
+         istory,
+       3 // digital keys and homepage content.
+       4 //
+       5 // "Deterministic" means a fixed random seed: every run produces
+          the same
+       6 // products, prices and stock, so bugs and screenshots are repro
+         ducible.
+     … +466 lines (ctrl+o to expand)
+
+❯ These are screenshots of eneba.com: <drag images in>.                         
+  Analyse the visual design and extract a design system:                        
+  - colour palette (backgrounds, surfaces, accent purple/yellow, text, borders, 
+  success/discount)                                                             
+  - typography (font family or closest free Google Font, sizes, weights)        
+  - spacing scale, border radius, shadows                                       
+  - component styles: header, search bar, product card, price tag, discount     
+  badge, buttons, filter sidebar, offer row                                     
+    Save it as docs/DESIGN.md, and as CSS variables in                          
+  frontend/src/styles/tokens.css (create the folder; the app doesn't exist yet) 
+    [Image #5] [Image #6] [Image #7]                                            
+  ⎿  [Image #5]
+  ⎿  [Image #6]
+  ⎿  [Image #7]
+
+● Saving your design request for right after this. First I'll fix a leftover in
+  the seeder: sortStableByDiscount doesn't exist.
+
+● Update(backend/internal/seed/seed.go)
+  ⎿  Added 6 lines, removed 5 lines
+      462    return 1 - float64(o.PriceCents)/float64(o.Product.Game.MSRP
+           )
+      463  }
+      464 
+      465 +// sortedByDiscount returns a copy, biggest discount first. St
+          +able sort keeps                                               
+      466 +// equal discounts in seed order, so the chosen deals are dete
+          +rministic.                                                    
+      467  func sortedByDiscount(offers []offerRow) []offerRow {
+      466 -  out := make([]offerRow, len(offers))                        
+      467 -  copy(out, offers)                                           
+      468 -  // Simple insertion-free sort via the standard library would
+          - need a                                                       
+      469 -  // closure anyway; slices.SortStableFunc keeps equal discoun
+          -ts in seed order.                                             
+      470 -  sortStableByDiscount(out)                                   
+      468 +  out := slices.Clone(offers)                                 
+      469 +  slices.SortStableFunc(out, func(a, b offerRow) int {        
+      470 +    return cmp.Compare(discount(b), discount(a))              
+      471 +  })                                                          
+      472    return out
+      473  }
+
+● Update(backend/internal/seed/seed.go)
+  ⎿  Added 1 line
+       7  package seed
+       8 
+       9  import (
+      10 +  "cmp"                                                        
+      11    "context"
+      12    "errors"
+      13    "fmt"
+
+● Update(backend/internal/seed/seed.go)
+  ⎿  Added 1 line
+      14    "math"
+      15    "math/rand/v2"
+      16    "regexp"
+      17 +  "slices"                                                     
+      18    "strings"
+      19    "time"
+      20 
+
+● Now the design system. To get exact colours I'll check whether the screenshots
+  exist as files I can sample pixels from:
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Only the cart screenshot is on disk, so I'll sample real pixel colours from
+  it. For the homepage and store screenshots I'll estimate by eye.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The surfaces came out clean. The thin text samples missed, so I'll find the
+  most saturated pixel in each text region instead:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I have sampled values for the surfaces, CTAs and text colours, and I'll
+  estimate the homepage and store screenshots by eye and mark them as estimates.
+  Writing both files next. · summary
+
+● Write(docs/DESIGN.md)
+  ⎿  Wrote 179 lines to docs/DESIGN.md
+      1 # Design system: Eneba look & feel
+      2 
+      3 Extracted from three eneba.com screenshots (homepage, search/stor
+        e results, cart), taken 2026-11-26 at 1860 px wide in the Lithuan
+        ian locale. Our app uses English copy.
+      4 
+      5 **How values were obtained**
+      6 - **Measured:** pixel-sampled from the cart screenshot with Image
+        Magick. These are exact hex values.
+      7 - **Estimated:** read by eye from the homepage and store screensh
+     … +173 lines (~11 KB) (ctrl+o to expand)
+● Write(frontend/src/styles/tokens.css)
+  ⎿  Wrote 115 lines to frontend/src/styles/tokens.css
+       1 /*
+       2  * Eneba-style design tokens. See docs/DESIGN.md for where each
+         value came
+       3  * from (measured from screenshots vs estimated) and how compone
+         nts use them.
+       4  *
+       5  * Rule: components use these variables only. No raw hex or px v
+         alues for
+       6  * colours, type, spacing or radius anywhere else.
+       7  *
+     … +108 lines (ctrl+o to expand)
+
+❯ Compare your tokens against the screenshots again. Which values are guesses?  
+  Fix anything that looks off.                                                  
+
+● Only the cart screenshot is a real file, so only its pixel values are
+  measured; the homepage and store values were eyeballed. I'll re-sample
+  everything the cart screenshot can confirm and then reduce the guesses. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Several values changed. Two more checks: the exact total-price size, and the
+  divider thickness.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Re-checking against the cart screenshot turned up three wrong values. Fixing
+  tokens and docs:
+
+● Bash(python3 - <<'EOF'
+      import re, pathlib…)
+  ⎿  20:  --color-surface-deep: var(--color-surface-sunken);
+     30:  --color-on-yellow: #1d1402;       /* text on yellow/amber: warm n
+     ear-black (measured) */
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated frontend/src/styles/tokens.css +12 -7
+      15    --color-bg: #4618ac;              /* page */
+      16    --color-surface: #351183;         /* header/nav bars, panels 
+          */
+      17    --color-surface-sunken: #2f0f73;  /* card inside a panel (car
+          t row, offer row) */
+      18 -  --color-surface-deep: #220a5c;    /* product-card info area *
+         -/                                                              
+      19 -  --color-surface-raised: #5224c0;  /* filter sidebar groups */
+      18 +  /* Product-card info area. Visually matches the measured sunk
+         +en colour in                                                   
+      19 +     the store screenshot, so we reuse it instead of inventing 
+         +a new shade. */                                                
+      20 +  --color-surface-deep: var(--color-surface-sunken);           
+      21 +  --color-surface-raised: #5224c0;  /* filter sidebar groups (E
+         +STIMATE, re-check) */                                          
+      22    --color-input-bg: #2a0e69;        /* inputs, selects, chips *
+          /
+      23    --color-overlay-strip: rgba(20, 6, 50, 0.75); /* platform str
+          ip on card covers */
+      24 
+     ...
+      27    --color-cta-hover: #f5b83a;
+      28    --color-yellow: #f7d019;          /* links, checked checkbox,
+           highlights */
+      29    --color-yellow-bright: #ffdd00;   /* marketing CTA in hero ba
+          nners */
+      28 -  --color-on-yellow: #1a0b3d;       /* text on yellow/amber */ 
+      30 +  --color-on-yellow: #1d1402;       /* text on yellow/amber: wa
+         +rm near-black (measured) */                                    
+      31    --color-teal: #23c299;            /* success, active step, re
+          gion OK */
+      32    --color-cashback: #83e717;        /* savings / cashback text,
+           discount badge */
+      33    --color-badge-cashback-bg: #3ddbb0;
+     ...
+      46    --color-border-strong: #dcd8e6;
+      47    --color-border-card: rgba(255, 255, 255, 0.22);
+      48    --color-border-card-hover: rgba(255, 255, 255, 0.5);
+      47 -  --color-divider: #4a2a9e;                                    
+      49 +  /* Dividers inside panels are a 1px line in the PAGE colour, 
+         +so they read as                                                
+      50 +     a cut through the panel rather than a drawn line (measured
+         +). */                                                          
+      51 +  --color-divider: var(--color-bg);                            
+      52    --color-step-idle: #8670b5;
+      53 
+      54    /* ---------- Typography ---------- */
+     ...
+      65    --text-h2: 28px;        --leading-h2: 36px;
+      66    --text-h3: 18px;        --leading-h3: 24px;
+      67    --text-h4: 16px;        --leading-h4: 22px;  /* filter group 
+          titles */
+      64 -  --text-price-lg: 28px;  --leading-price-lg: 32px;            
+      65 -  --text-price: 22px;     --leading-price: 28px;               
+      68 +  --text-price-lg: 30px;  --leading-price-lg: 36px;  /* order t
+         +otal (measured) */                                             
+      69 +  --text-price: 22px;     --leading-price: 28px;    /* card pri
+         +ce (ESTIMATE) */                                               
+      70 +  --text-price-sm: 14px;  --leading-price-sm: 20px; /* cart-row
+         + price, bold (measured) */                                     
+      71    --text-search: 18px;    --leading-search: 24px;
+      72    --text-nav: 16px;       --leading-nav: 24px;
+     … +5 lines (ctrl+o to expand)
+
+● Now updating DESIGN.md to match, with an explicit confidence section:
+
+● Bash(python3 - <<'EOF'
+      import pathlib…)
+  ⎿  11:## Confidence: what's measured vs guessed
+     59:## 1. Visual character
+     67:## 2. Colour palette
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated docs/DESIGN.md +52 -7
+       8 
+       9  All values live as CSS variables in [`frontend/src/styles/token
+          s.css`](../frontend/src/styles/tokens.css). Components must use
+           the tokens and never raw values.
+      10 
+      11 +## Confidence: what's measured vs guessed                      
+      12 +                                                               
+      13 +Only the **cart** screenshot was available as a file, so only i
+         +ts values could be pixel-sampled.                              
+      14 +                                                               
+      15 +**Measured (exact)**                                           
+      16 +- page / panel / sunken / input colours                        
+      17 +- CTA amber and the text on it                                 
+      18 +- link yellow, teal step colour, cashback green, inactive-step 
+         +colour                                                         
+      19 +- all four text colours, input border and checkbox border      
+      20 +- divider (1 px, page colour)                                  
+      21 +- panel padding and panel gap (20 px), container widths (1200 /
+         + 1010 px)                                                      
+      22 +- type sizes from glyph heights:                               
+      23 +  - panel title 18 px                                          
+      24 +  - item title 14 px                                           
+      25 +  - labels 12 px                                               
+      26 +  - button 14 px                                               
+      27 +  - total 30 px                                                
+      28 +  - cart-row price 14 px                                       
+      29 +                                                               
+      30 +**Pink warning `#E0638D`:** measured from anti-aliased 12 px te
+         +xt, so it's approximate.                                       
+      31 +                                                               
+      32 +**Measured from screenshot coordinates (±1–2 px):** header heig
+         +hts 92 / 50 px, search 550×56 px, sidebar 220 px, card 224 px w
+         +ith a 20 px gap.                                               
+      33 +                                                               
+      34 +**Guesses (re-check on eneba.com on day 6)**                   
+      35 +- `--color-surface-raised` (filter sidebar groups)             
+      36 +- `--color-yellow-bright` (hero CTA)                           
+      37 +- `--color-badge-cashback-bg`                                  
+      38 +- promo pill colours                                           
+      39 +- `--color-border-card` opacity                                
+      40 +- the platform-strip overlay                                   
+      41 +- headline sizes: display 30 px, H2 28 px, nav 16 px, search 18
+         + px, card price 22 px, micro 11 px                             
+      42 +- **font family:** looks like Metropolis, substituted with Mont
+         +serrat                                                         
+      43 +- the whole **offer row** (no product-page screenshot; derived 
+         +from the cart row)                                             
+      44 +                                                               
+      45 +**Corrected after re-checking against the screenshot**         
+      46 +| Token | Was (guess) | Now (measured) |                       
+      47 +|---|---|---|                                                  
+     … +61 lines (ctrl+o to expand)
+
+● Design files are done. Back to day 1: Go module, dependencies and build.
+
+● Bash(cd /home/arijusb/Documents/GitHub/eneba-interview/backend && go mod init
+      github.com/Syferis-rm/eneba-interview/backend 2>&1 && go get
+      github.com/go-chi/chi/v5 g…)
+  ⎿  go: creating new go.mod: module github.com/Syferis-rm/eneba-interview/
+     backend
+     go: to add module requirements and sums:
+     … +14 lines (ctrl+o to expand)
+  ⎿  Created backend/go.mod +19
+       1 +module github.com/Syferis-rm/eneba-interview/backend           
+       2 +                                                               
+       3 +go 1.27.4                                                      
+       4 +                                                               
+       5 +require (                                                      
+       6 +        github.com/go-chi/chi/v5 v5.5.0                        
+       7 +        github.com/jackc/pgx/v5 v5.13.0                        
+       8 +        github.com/pressly/goose/v3 v3.30.2                    
+       9 +)                                                              
+      10 +                                                               
+      11 +require (                                                      
+      12 +        github.com/jackc/pgpassfile v1.0.0 // indirect         
+      13 +        github.com/jackc/pgservicefile v0.0.0-20240606120523-5a
+         +60cdf6a761 // indirect                                         
+      14 +        github.com/jackc/puddle/v2 v2.2.3 // indirect          
+      15 +        github.com/mfridman/interpolate v0.2.0 // indirect     
+      16 +        go.uber.org/multierr v1.11.0 // indirect               
+      17 +        golang.org/x/sync v0.25.0 // indirect                  
+      18 +        golang.org/x/text v0.44.0 // indirect                  
+      19 +)                                                              
+  ⎿  Created backend/go.sum +51
+       1 +github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv
+         +3lAwl/skON4iLHjSsI+c5H38=                                      
+       2 +github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMu
+         +ZogJACoMlvWIWZ5b2xWg=                                          
+       3 +github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmj
+         +MQF3QNRAZBwY8AXBAzKYoSX9sFI=                                   
+       4 +github.com/go-chi/chi/v5 v5.5.0 h1:xdKQ1dJmVJsmgahrXSKhUx8NyVPz
+         +pwdlyrrQFpMPJgg=                                               
+       5 +github.com/go-chi/chi/v5 v5.5.0/go.mod h1:d1IG7GtKPSjPyBP365PH8
+         +sAGVHk3qfB/IhjFNRH1wWM=                                        
+       6 +github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr
+         ++hNrb57e+94F0=                                                 
+       7 +github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGG
+         +pEw/LqOeaOT+nhxU+yHo=                                          
+       8 +github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1w
+         +chn8zjSGOBJ6icpsIM=                                            
+       9 +github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxP
+         +j5JhEz+xB6uRky5eyVu/W2HEg=                                     
+      10 +github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a7
+         +61 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=             
+      11 +github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a7
+         +61/go.mod h1:5TJZWKEWniPve33vlWYSoGYefn3gLQRzjfDlhSJ9ZKM=      
+      12 +github.com/jackc/pgx/v5 v5.13.0 h1:Hl08k64maU0nrRyVUEbwCnK6/gT0
+         +EhMrtAqBHz9/gA4=                                               
+      13 +github.com/jackc/pgx/v5 v5.13.0/go.mod h1:u2Fi6no03HCSBYE+ZVdLx
+         +bwdu3xyi2vU+K/YNJioSds=                                        
+      14 +github.com/jackc/puddle/v2 v2.2.3 h1:f8HoREISb3l5eO9coPgK7U3hKL
+         +hWGokOFVcThl5jrao=                                             
+      15 +github.com/jackc/puddle/v2 v2.2.3/go.mod h1:vriiEXHvEE654aYKXXj
+         +OvZM39qJ0q+azkZFrfEOc3H4=                                      
+      16 +github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8B
+         +SWMRd47J3Lbz7vsReI=                                            
+      17 +github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDg
+         +nfIwz6ydEQApk5oEI3HqDio6A=                                     
+      18 +github.com/mfridman/interpolate v0.2.0 h1:HM9ID8p6CUxoMJX+fECOt
+         +GQ2Mu7TW/GIMPyu48nnvUg=                                        
+      19 +github.com/mfridman/interpolate v0.2.0/go.mod h1:8SfDy95IaPNnIo
+         +kZh9mvIppmc3fGl8fx+Gu7uusuO9Q=                                 
+      20 +github.com/ncruces/go-strftime v1.1.0 h1:vtPmPWMkb539RGV9WpWT9E
+         +wJGvrOCKvMNI4obWL47Hk=                                         
+      21 +github.com/ncruces/go-strftime v1.1.0/go.mod h1:yVaq7iwCN09vHRr
+         +KBrrflXT0M9tTMG2KmZ9Fj7xeG/g=                                  
+      22 +github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pc
+         +RnkKkqfTogsbg7gZNVY4sRDYZ/4=                                   
+      23 +github.com/pressly/goose/v3 v3.30.2 h1:BybLz+oUOSFZcyEa5J8Mn8CC
+         +afx9/9pG7ga9bAHCgM4=                                           
+      24 +github.com/pressly/goose/v3 v3.30.2/go.mod h1:zyvw7RV7IZ56Q7Rh0
+         +uk59I45vy/RYbsUnbXZd87kMmk=                                    
+      25 +github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8
+         +daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=           
+      26 +github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8
+         +daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=    
+      27 +github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7O
+         +twuqBVzrE8GR6GFx+wExME=                                        
+      28 +github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCw
+         +XGc5bZfKNJtfHm1UVUgZn+9EI=                                     
+      29 +github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zM
+         +qJjRRixrwX3KX962/h/Wwjteg=                                     
+      30 +github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT
+         +7DxrDhLAT6FF8MpWDWE=                                           
+      31 +github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrH
+         +PPCyornHKgEVbtFUmoNlxoYthg=                                    
+      32 +go.uber.org/multierr v1.11.0 h1:blXXJkSxSSfBVBlC76pxqeO+LN3aDfL
+         +Qo+309xJstO0=                                                  
+      33 +go.uber.org/multierr v1.11.0/go.mod h1:20+QtiLqy0Nd6FdQB9TLXag1
+         +2DsQkrbs3htMFfDN80Y=                                           
+      34 +go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFx
+         +EF/LCEckM=                                                     
+      35 +go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLs
+         +ABggaTM2ZpNIGuKg=                                              
+      36 +golang.org/x/sync v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6
+         +IqvtLcmRs=                                                     
+      37 +golang.org/x/sync v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1S
+         +hEbZ6BBqskPbjZm0=                                              
+      38 +golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Nj
+         +mx1UoMJs=                                                      
+      39 +golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPE
+         +ecfsnNMuSxOs3og=                                               
+      40 +golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/
+         +iByGW9GGo=                                                     
+     … +11 lines (ctrl+o to expand)
+  ⎿  (timeout 5m)
+
+● Building works. The go 1.27.4 directive would force Render to download that
+  exact toolchain, so I'll lower it to the oldest version the code and
+  dependencies allow:
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Bash(go mod edit -go=1.26 && go mod tidy && go build ./... && grep '^go '
+      go.mod)
+  ⎿  go 1.26.0
+  ⎿  Updated backend/go.mod +1 -1
+      1  module github.com/Syferis-rm/eneba-interview/backend
+      2 
+      3 -go 1.27.4                                                       
+      3 +go 1.26.0                                                       
+      4 
+      5  require (
+      6          github.com/go-chi/chi/v5 v5.5.0
+
+● Now the tests. Per CLAUDE.md, every handler gets a test that runs against a
+  real Postgres.
+
+● Write(backend/internal/testdb/testdb.go)
+  ⎿  Wrote 62 lines to backend/internal/testdb/testdb.go
+       1 // Package testdb gives tests a real, migrated Postgres database
+         .
+       2 //
+       3 // We test against real Postgres rather than mocks because the i
+         nteresting
+       4 // behaviour (constraints, locking, trigram search) lives in the
+          database.
+       5 package testdb
+       6 
+       7 import (
+     … +55 lines (ctrl+o to expand)
+
+● Write(backend/internal/health/health_test.go)
+  ⎿  Wrote 52 lines to backend/internal/health/health_test.go
+      1 package health_test
+      2 
+      3 import (
+      4   "context"
+      5   "encoding/json"
+      6   "errors"
+      7   "net/http"
+      8   "net/http/httptest"
+      9   "testing"
+     … +43 lines (ctrl+o to expand)
+
+● Write(backend/internal/server/server_test.go)
+  ⎿  Wrote 49 lines to backend/internal/server/server_test.go
+       1 package server_test
+       2 
+       3 import (
+       4   "encoding/json"
+       5   "net/http"
+       6   "net/http/httptest"
+       7   "testing"
+       8 
+       9   "github.com/Syferis-rm/eneba-interview/backend/internal/httpx"
+      10   "github.com/Syferis-rm/eneba-interview/backend/internal/server
+     … +40 lines (~1 KB) (ctrl+o to expand)
+
+● Write(backend/internal/seed/seed_test.go)
+  ⎿  Wrote 78 lines to backend/internal/seed/seed_test.go
+       1 package seed_test
+       2 
+       3 import (
+       4   "context"
+       5   "errors"
+       6   "testing"
+       7 
+       8   "github.com/Syferis-rm/eneba-interview/backend/internal/seed"
+       9   "github.com/Syferis-rm/eneba-interview/backend/internal/testdb
+         "
+     … +69 lines (ctrl+o to expand)
+
+● Write(backend/cmd/seed/main.go)
+  ⎿  Wrote 50 lines to backend/cmd/seed/main.go
+       1 // Command seed loads the demo catalog.
+       2 //
+       3 //      go run ./cmd/seed          # only works on an empty data
+         base
+       4 //      go run ./cmd/seed -reset   # wipe catalog/orders/homepag
+         e and reseed
+       5 package main
+       6 
+       7 import (
+       8   "context"
+     … +42 lines (ctrl+o to expand)
+
+● Write(Makefile)
+  ⎿  Wrote 40 lines to Makefile
+       1 # Load backend/.env (if present) and export it to every recipe.
+       2 -include backend/.env
+       3 export
+       4 
+       5 .PHONY: help db db-down migrate seed reseed api web test vet bui
+         ld
+       6 
+       7 help: ## list targets
+       8   @grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{p
+         rintf "  %-10s %s\n", $$1, $$2}'
+     … +32 lines (ctrl+o to expand)
+
+● Starting Postgres and running the tests:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All green, including the CHECK constraint that rejects a reserved key with no
+  order. Now I'll seed the dev database and start the API:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The backend checks out with 133 products, 536 offers and 3,177 keys, but
+  prices like €30.46 don't match my code comment saying they end in 9. I'm
+  fixing that, then verifying the Steam cover URLs, since I picked those app IDs
+  from memory. · summary
+
+● Update(backend/internal/seed/seed.go)
+  ⎿  Added 4 lines, removed 4 lines
+      242 
+      243      for _, si := range picked {
+      244        // Each seller is within ±12% of the base price.
+      245 -      price := int(math.Round(base*(0.88+rng.Float64()*0.24)))
+          - - 1 // ends in 9-ish cents                                   
+      246 -      if price < 99 {                                         
+      247 -        price = 99                                            
+      248 -      }                                                       
+      245 +      // Round to the nearest 10 cents, then subtract 1 so eve
+          +ry price                                                      
+      246 +      // ends in 9 (e.g. 30.49), like real store pricing.     
+      247 +      price := int(math.Round(base*(0.88+rng.Float64()*0.24)/1
+          +0))*10 - 1                                                    
+      248 +      price = max(price, 99)                                  
+      249        active := rng.Float64() > 0.05 // ~5% of offers are paus
+           ed by the seller
+      250        batch.Queue(`
+      251          INSERT INTO offers (product_id, seller_id, price_cents
+           , is_active)
+  Ran 1 shell command (ctrl+o to expand)
+
+● Ignore the seller lines; my grep caught them by accident. The real failures
+  are the two DLCs. I'll check whether those IDs are wrong or whether DLCs just
+  lack portrait art:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both IDs are correct. Steam just doesn't publish portrait art for DLCs. I'll
+  make DLCs fall back to the landscape header.jpg; the card will crop it with
+  object-fit: cover.
+
+● Update(backend/internal/seed/seed.go)
+  ⎿  Added 7 lines, removed 1 line
+      182 
+      183        var cover *string
+      184        if g.SteamAppID != 0 {
+      185 -        u := fmt.Sprintf("%s/%d/library_600x900.jpg", steamCDN
+          -, g.SteamAppID)                                               
+      185 +        // Steam has no portrait "library" art for DLCs (404),
+          + only the                                                     
+      186 +        // landscape header; the frontend crops it to fit the 
+          +card.                                                         
+      187 +        art := "library_600x900.jpg"                          
+      188 +        if g.Kind == "dlc" {                                  
+      189 +          art = "header.jpg"                                  
+      190 +        }                                                     
+      191 +        u := fmt.Sprintf("%s/%d/%s", steamCDN, g.SteamAppID, a
+          +rt)                                                           
+      192          cover = &u
+      193        }
+      194        var release *string
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Backend day-1 work is done. Now the frontend: I'll scaffold Vite in the
+  scratchpad, because frontend/ already contains tokens.css, then copy it in.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(S=/tmp/claude-1000/-home-arijusb/58cd819e-d3b9-477f-906e-d6e132a77931/scr
+      atchpad/vite-scaffold;
+      F=/home/arijusb/Documents/GitHub/eneba-interview/frontend
+      cp $S/…)
+  ⎿  .gitignore
+     .oxlintrc.json
+     … +8 lines (ctrl+o to expand)
+  ⎿  Created frontend/package.json +27
+       1 +{                                                              
+       2 +  "name": "eneba-frontend",                                    
+       3 +  "private": true,                                             
+       4 +  "version": "0.0.0",                                          
+       5 +  "type": "module",                                            
+       6 +  "scripts": {                                                 
+       7 +    "dev": "vite",                                             
+       8 +    "build": "tsc -b && vite build",                           
+       9 +    "lint": "oxlint",                                          
+      10 +    "preview": "vite preview"                                  
+      11 +  },                                                           
+      12 +  "dependencies": {                                            
+      13 +    "@tanstack/react-query": "^5.108.4",                       
+      14 +    "react": "^19.3.1",                                        
+      15 +    "react-dom": "^19.3.1",                                    
+      16 +    "react-router": "^8.5.3"                                   
+      17 +  },                                                           
+      18 +  "devDependencies": {                                         
+      19 +    "@types/node": "^26.6.6",                                  
+      20 +    "@types/react": "^19.3.0",                                 
+      21 +    "@types/react-dom": "^19.3.0",                             
+      22 +    "@vitejs/plugin-react": "^6.3.0",                          
+      23 +    "oxlint": "^1.94.0",                                       
+      24 +    "typescript": "~7.0.2",                                    
+      25 +    "vite": "^8.4.0"                                           
+      26 +  }                                                            
+      27 +}                                                              
+  ⎿  Created frontend/tsconfig.json +7
+      1 +{                                                               
+      2 +  "files": [],                                                  
+      3 +  "references": [                                               
+      4 +    { "path": "./tsconfig.app.json" },                          
+      5 +    { "path": "./tsconfig.node.json" }                          
+      6 +  ]                                                             
+      7 +}                                                               
+  ⎿  Created frontend/tsconfig.app.json +26
+       1 +{                                                              
+       2 +  "compilerOptions": {                                         
+       3 +    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuil
+         +dinfo",                                                        
+       4 +    "target": "es2023",                                        
+       5 +    "lib": ["ES2023", "DOM"],                                  
+       6 +    "module": "esnext",                                        
+       7 +    "types": ["vite/client"],                                  
+       8 +    "allowArbitraryExtensions": true,                          
+       9 +    "skipLibCheck": true,                                      
+      10 +                                                               
+      11 +    /* Bundler mode */                                         
+      12 +    "moduleResolution": "bundler",                             
+      13 +    "allowImportingTsExtensions": true,                        
+      14 +    "verbatimModuleSyntax": true,                              
+      15 +    "moduleDetection": "force",                                
+      16 +    "noEmit": true,                                            
+      17 +    "jsx": "react-jsx",                                        
+      18 +                                                               
+      19 +    /* Linting */                                              
+      20 +    "noUnusedLocals": true,                                    
+      21 +    "noUnusedParameters": true,                                
+      22 +    "erasableSyntaxOnly": true,                                
+      23 +    "noFallthroughCasesInSwitch": true                         
+      24 +  },                                                           
+      25 +  "include": ["src"]                                           
+      26 +}                                                              
+  ⎿  Created frontend/tsconfig.node.json +23
+       1 +{                                                              
+       2 +  "compilerOptions": {                                         
+       3 +    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbui
+         +ldinfo",                                                       
+       4 +    "target": "es2023",                                        
+       5 +    "lib": ["ES2023"],                                         
+       6 +    "types": ["node"],                                         
+       7 +    "skipLibCheck": true,                                      
+       8 +                                                               
+       9 +    /* Bundler mode */                                         
+      10 +    "module": "nodenext",                                      
+      11 +    "allowImportingTsExtensions": true,                        
+      12 +    "verbatimModuleSyntax": true,                              
+      13 +    "moduleDetection": "force",                                
+      14 +    "noEmit": true,                                            
+      15 +                                                               
+      16 +    /* Linting */                                              
+      17 +    "noUnusedLocals": true,                                    
+      18 +    "noUnusedParameters": true,                                
+      19 +    "erasableSyntaxOnly": true,                                
+      20 +    "noFallthroughCasesInSwitch": true                         
+      21 +  },                                                           
+      22 +  "include": ["vite.config.ts"]                                
+      23 +}                                                              
+  ⎿  Created frontend/.gitignore +24
+       1 +# Logs                                                         
+       2 +logs                                                           
+       3 +*.log                                                          
+       4 +npm-debug.log*                                                 
+       5 +yarn-debug.log*                                                
+       6 +yarn-error.log*                                                
+       7 +pnpm-debug.log*                                                
+       8 +lerna-debug.log*                                               
+       9 +                                                               
+      10 +node_modules                                                   
+      11 +dist                                                           
+      12 +dist-ssr                                                       
+      13 +*.local                                                        
+      14 +                                                               
+      15 +# Editor directories and files                                 
+      16 +.vscode/*                                                      
+      17 +!.vscode/extensions.json                                       
+      18 +.idea                                                          
+      19 +.DS_Store                                                      
+      20 +*.suo                                                          
+      21 +*.ntvs*                                                        
+      22 +*.njsproj                                                      
+      23 +*.sln                                                          
+      24 +*.sw?                                                          
+  ⎿  … +2 files changed
+     frontend/.oxlintrc.json
+     frontend/package-lock.json
+  ⎿  (timeout 5m)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Writing the frontend shell: Vite config with the API proxy, the API client,
+  the layout and header, and a day-1 status page.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(frontend/vite.config.ts)
+  ⎿  Wrote 15 lines to frontend/vite.config.ts
+       1 import react from '@vitejs/plugin-react'
+       2 import { defineConfig } from 'vite'
+       3 
+       4 export default defineConfig({
+       5   plugins: [react()],
+       6   server: {
+       7     port: 5173,
+       8     // In dev, forward /api to the Go API so the browser only ev
+         er sees one
+       9     // origin. Production does the same thing with a Vercel rewr
+     … +7 lines (ctrl+o to expand)
+
+● Write(frontend/vercel.json)
+  ⎿  Wrote 7 lines to frontend/vercel.json
+      1 {
+      2   "$schema": "https://openapi.vercel.sh/vercel.json",
+      3   "rewrites": [
+      4     { "source": "/api/:path*", "destination": "https://RENDER_SER
+        VICE_NAME.onrender.com/api/:path*" },
+      5     { "source": "/(.*)", "destination": "/index.html" }
+      6   ]
+      7 }
+
+● Write(frontend/index.html)
+  ⎿  Wrote 21 lines to frontend/index.html
+       1 <!doctype html>
+       2 <html lang="en">
+       3   <head>
+       4     <meta charset="UTF-8" />
+       5     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+       6     <meta name="viewport" content="width=device-width, initial-s
+         cale=1.0" />
+       7     <meta name="theme-color" content="#4618ac" />
+       8     <title>Keyforge: game keys from trusted sellers</title>
+       9     <!-- Montserrat: closest free match to Eneba's typeface (doc
+     … +13 lines (ctrl+o to expand)
+
+● Write(frontend/public/favicon.svg)
+  ⎿  Wrote 1 line to frontend/public/favicon.svg
+      1 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect
+         width="32" height="32" fill="#4618ac"/><path d="M9 7h5v7l7-7h6l-
+        8.5 8.5L27 25h-6.3l-6.7-7v7H9z" fill="#f7d019"/></svg>
+
+● Write(frontend/src/styles/global.css)
+  ⎿  Wrote 63 lines to frontend/src/styles/global.css
+      1 @import './tokens.css';
+      2 
+      3 /* Minimal reset + base styles. Everything visual comes from toke
+        ns.css. */
+      4 
+      5 *,
+      6 *::before,
+      7 *::after {
+      8   box-sizing: border-box;
+      9 }
+     … +54 lines (ctrl+o to expand)
+
+● Write(frontend/src/api/client.ts)
+  ⎿  Wrote 35 lines to frontend/src/api/client.ts
+      1 // Thin typed wrapper around fetch. Every request goes to the sam
+        e origin
+      2 // (/api/v1/...): Vite's proxy in dev, Vercel's rewrite in produc
+        tion.
+      3 
+      4 const BASE = '/api/v1'
+      5 
+      6 /** Matches the backend's httpx.ErrorBody: {"error": {"code", "me
+        ssage"}} */
+      7 export class ApiError extends Error {
+     … +28 lines (ctrl+o to expand)
+
+● Write(frontend/src/api/health.ts)
+  ⎿  Wrote 9 lines to frontend/src/api/health.ts
+      1 import { apiGet } from './client'
+      2 
+      3 /** Mirrors backend/internal/health.Response */
+      4 export type Health = {
+      5   status: 'ok' | 'degraded'
+      6   database: 'ok' | 'unreachable'
+      7 }
+      8 
+      9 export const getHealth = (signal?: AbortSignal) => apiGet<Health>
+        ('/healthz', signal)
+
+● Write(frontend/src/components/Layout.tsx)
+  ⎿  Wrote 52 lines to frontend/src/components/Layout.tsx
+       1 import { Link, Outlet } from 'react-router'
+       2 import styles from './Layout.module.css'
+       3 
+       4 // App shell: two-bar header like Eneba (top bar + nav bar), the
+         n the page.
+       5 // The search box is a placeholder until day 2 wires it to /sear
+         ch/suggest.
+       6 export function Layout() {
+       7   return (
+       8     <>
+     … +44 lines (ctrl+o to expand)
+
+● Write(frontend/src/components/Layout.module.css)
+  ⎿  Wrote 113 lines to frontend/src/components/Layout.module.css
+       1 .header {
+       2   background: var(--color-bg);
+       3 }
+       4 
+       5 .topBar {
+       6   display: flex;
+       7   align-items: center;
+       8   gap: var(--space-6);
+       9   height: var(--header-height);
+      10 }
+     … +103 lines (ctrl+o to expand)
+
+● Write(frontend/src/pages/StatusPage.tsx)
+  ⎿  Wrote 34 lines to frontend/src/pages/StatusPage.tsx
+       1 import { useQuery } from '@tanstack/react-query'
+       2 import { getHealth } from '../api/health'
+       3 import styles from './StatusPage.module.css'
+       4 
+       5 // Day-1 placeholder for "/": proves browser → frontend → API → 
+         database is
+       6 // wired up, locally and on the deployed URL. Replaced by the ba
+         ckend-driven
+       7 // homepage on day 4.
+       8 export function StatusPage() {
+     … +26 lines (ctrl+o to expand)
+
+● Write(frontend/src/pages/StatusPage.module.css)
+  ⎿  Wrote 40 lines to frontend/src/pages/StatusPage.module.css
+       1 .page {
+       2   padding-top: var(--space-10);
+       3   padding-bottom: var(--space-10);
+       4 }
+       5 
+       6 .title {
+       7   font-size: var(--text-display);
+       8   line-height: var(--leading-display);
+       9   font-weight: var(--weight-bold);
+      10   margin-bottom: var(--space-6);
+     … +30 lines (ctrl+o to expand)
+
+● Write(frontend/src/pages/NotFoundPage.tsx)
+  ⎿  Wrote 12 lines to frontend/src/pages/NotFoundPage.tsx
+       1 import { Link } from 'react-router'
+       2 
+       3 export function NotFoundPage() {
+       4   return (
+       5     <section className="container" style={{ paddingBlock: 'var(-
+         -space-10)' }}>
+       6       <h1 style={{ fontSize: 'var(--text-display)', marginBottom
+         : 'var(--space-4)' }}>Page not found</h1>
+       7       <Link to="/" style={{ color: 'var(--color-yellow)' }}>
+       8         Back to the homepage
+     … +4 lines (ctrl+o to expand)
+
+● Write(frontend/src/main.tsx)
+  ⎿  Wrote 33 lines to frontend/src/main.tsx
+       1 import { QueryClient, QueryClientProvider } from '@tanstack/reac
+         t-query'
+       2 import { StrictMode } from 'react'
+       3 import { createRoot } from 'react-dom/client'
+       4 import { createBrowserRouter, RouterProvider } from 'react-route
+         r'
+       5 import { Layout } from './components/Layout'
+       6 import { NotFoundPage } from './pages/NotFoundPage'
+       7 import { StatusPage } from './pages/StatusPage'
+       8 import './styles/global.css'
+     … +25 lines (ctrl+o to expand)
+● I picked "Keyforge" as the placeholder wordmark, but that's an existing card
+  game's name. Changing it to the neutral "Keymarket"; you can choose the real
+  name later.
+
+● Bash(sed -i 's/Keyforge/Keymarket/g; s/keyforge/keymarket/g' index.html
+      src/components/Layout.tsx && grep -rn -i "keyforge" . --include=*.tsx
+      --include=*.html | grep…)
+  ⎿  computing gzip size...
+     dist/index.html                   0.90 kB │ gzip:   0.49 kB
+     dist/assets/index-twTZYk38.css    4.98 kB │ gzip:   1.79 kB
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated frontend/index.html +1 -1
+       5      <link rel="icon" type="image/svg+xml" href="/favicon.svg" /
+          >
+       6      <meta name="viewport" content="width=device-width, initial-
+          scale=1.0" />
+       7      <meta name="theme-color" content="#4618ac" />
+       8 -    <title>Keyforge: game keys from trusted sellers</title>    
+       8 +    <title>Keymarket: game keys from trusted sellers</title>   
+       9      <!-- Montserrat: closest free match to Eneba's typeface (do
+          cs/DESIGN.md). -->
+      10      <link rel="preconnect" href="https://fonts.googleapis.com"
+          />
+      11      <link rel="preconnect" href="https://fonts.gstatic.com" cro
+          ssorigin />
+  ⎿  Updated frontend/src/components/Layout.tsx +2 -2
+       8      <>
+       9        <header className={styles.header}>
+      10          <div className={`container ${styles.topBar}`}>
+      11 -          <Link to="/" className={styles.logo} aria-label="Keyf
+         -orge home">                                                    
+      11 +          <Link to="/" className={styles.logo} aria-label="Keym
+         +arket home">                                                   
+      12              <span className={styles.logoMark} aria-hidden="true
+          ">K</span>
+      13 -            keyforge                                           
+      13 +            keymarket                                          
+      14            </Link>
+      15 
+      16            <form className={styles.search} role="search" onSubmi
+          t={(e) => e.preventDefault()}>
+
+● The build passes and lint is clean. Now I'll check the full chain in dev,
+  browser → Vite proxy → Go → Postgres, and take a headless screenshot if a
+  browser is available:
+
+  Read 1 file, ran 2 shell commands (ctrl+o to expand)
+
+● The app is wired up and looks right. The heading touches the nav bar because
+  the global .container padding shorthand overrides the page's vertical padding,
+  so I'm fixing it to set horizontal padding only. · summary
+
+● Update(frontend/src/styles/global.css)
+  ⎿  Added 3 lines, removed 1 line
+      59    width: 100%;
+      60    max-width: var(--container-max);
+      61    margin: 0 auto;
+      62 -  padding: 0 var(--space-4);                                   
+      62 +  /* Inline padding only, so components can still set their own
+         + vertical                                                      
+      63 +     padding (global.css loads after CSS modules and would othe
+         +rwise win). */                                                 
+      64 +  padding-inline: var(--space-4);                              
+      65  }
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Desktop and phone widths both look right. Last part of day 1: deploy
+  configuration and a README.
+
+● Write(render.yaml)
+  ⎿  Wrote 25 lines to render.yaml
+       1 # Render Blueprint for the Go API (free tier).
+       2 # Render dashboard → New → Blueprint → pick this repo.
+       3 services:
+       4   - type: web
+       5     name: eneba-interview-api # becomes https://eneba-interview-
+         api.onrender.com (if the name is free)
+       6     runtime: go
+       7     plan: free
+       8     region: frankfurt # same area as the Neon database (eu-centr
+         al-1) for low latency
+     … +17 lines (ctrl+o to expand)
+
+● Write(README.md)
+  ⎿  Wrote 51 lines to README.md
+       1 # Eneba-style marketplace (Eneba Intern Assignment 2027)
+       2 
+       3 A digital game-key marketplace with:
+       4 - a backend-driven homepage
+       5 - typo-tolerant search
+       6 - product pages comparing multiple sellers' offers
+       7 - Stripe (test mode) checkout that delivers a digital key
+       8 
+       9 | | |
+      10 |---|---|
+     … +41 lines (ctrl+o to expand)
+
+● Bash(cd /home/arijusb/Documents/GitHub/eneba-interview && python3 - <<'EOF'
+      import pathlib…)
+  ⎿  ok
+  ⎿  Updated CLAUDE.md +10 -5
+      11  - Eneba styling
+      12 
+      13  **`docs/ARCHITECTURE.md` is the source of truth** for the data
+          model, endpoints and scope decisions. Read it before adding fea
+          tures, and update it when a decision changes.
+      14 +**`docs/DESIGN.md` is the design system** (palette, type, compo
+         +nents). Its "Confidence" section lists which values are still g
+         +uesses.                                                        
+      15 
+      16  Deep-dive areas: **search** and the **product page with multi-s
+          eller offers**. Everything else stays simple but correct.
+      17 
+     ...
+      35  backend/migrations/       goose SQL migrations
+      36  backend/internal/<domain> one package per domain: auth, catalog
+          , search, product, cart, checkout, orders, home
+      37  backend/internal/home/providers/  one package per homepage bloc
+          k type
+      37 -docs/                     ARCHITECTURE.md, api.md              
+      38 +docs/                     ARCHITECTURE.md, DESIGN.md, api.md   
+      39  ```
+      40 
+      41  ## How to run
+      42  ```bash
+      42 -docker compose up -d db      # local Postgres on :5432         
+      43 -make migrate                 # apply goose migrations          
+      44 -make seed                    # load demo data                  
+      43 +cp backend/.env.example backend/.env   # once; the Makefile loa
+         +ds it                                                          
+      44 +make db                      # local Postgres on :5432 (docker 
+         +compose)                                                       
+      45 +make migrate                 # apply goose migrations (the API 
+         +also does this on boot)                                        
+      46 +make seed                    # load demo data (make reseed = wi
+         +pe + reload)                                                   
+      47  make api                     # Go API on :8080
+      48  make web                     # Vite on :5173 (proxies /api to :
+          8080)
+      47 -make test                    # Go tests (needs the db container
+         -)                                                              
+      49 +make test                    # Go tests, run with -p 1 against 
+         +eneba_test (needs `make db`)                                   
+      50 +make vet                     # go vet + gofmt check            
+      51  stripe listen --forward-to localhost:8080/api/v1/webhooks/strip
+          e   # local webhooks
+      52  ```
+      53  Required env vars (backend): `DATABASE_URL`, `SESSION_SECRET`,
+          `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_URL`.
+     ...
+      65  - Functional components and hooks. All server calls go through
+          the typed client in `src/api`.
+      66  - Nothing hardcoded that should come from the backend: homepage
+           content, filter options, prices, copy from data.
+      67  - Design values only via tokens in `tokens.css`; no magic color
+          s or pixel values scattered in components.
+      68 +- Styles: one `Component.module.css` per component. `global.css
+         +` holds only the reset and the `.container` helper.            
+      69 +- Don't copy Eneba's logo or trademarks. The app's placeholder 
+         +wordmark is "Keymarket".                                       
+      70  - Store/search state lives in the URL query string.
+      71 
+      72  **General**
+
+● Final check: tests, and what git would pick up. I want to be sure .env and
+  node_modules are ignored.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Day 1 is done locally. Backend tests pass, the frontend builds, and the page
+  shows Frontend, API and Database as "ok" through the Vite proxy at desktop and
+  phone widths. It isn't deployed yet, because that needs your Vercel, Render
+  and Neon accounts.
+
+  Design system: docs/DESIGN.md and frontend/src/styles/tokens.css
+
+  Only the cart screenshot exists as a file, so only its values are exact pixel
+  samples. Re-checking against it turned up four wrong values, now fixed:
+
+  ┌─────────────────────┬───────────────┬──────────────────────────────────┐
+  │                     │   Was (my     │          Now (measured)          │
+  │                     │    guess)     │                                  │
+  ├─────────────────────┼───────────────┼──────────────────────────────────┤
+  │ Text on yellow      │ navy #1A0B3D  │ near-black #1D1402               │
+  │ buttons             │               │                                  │
+  ├─────────────────────┼───────────────┼──────────────────────────────────┤
+  │ Dividers inside     │ made-up       │ 1 px line in the page colour     │
+  │ panels              │ #4A2A9E       │ #4618AC                          │
+  ├─────────────────────┼───────────────┼──────────────────────────────────┤
+  │ Order total size    │ 28 px         │ 30 px                            │
+  ├─────────────────────┼───────────────┼──────────────────────────────────┤
+  │ Button text size    │ 15 px         │ 14 px                            │
+  └─────────────────────┴───────────────┴──────────────────────────────────┘
+
+  I also dropped a made-up colour for the product-card info area; it now reuses
+  the measured dark panel colour.
+
+  Still guesses, all listed in DESIGN.md's "Confidence" section:
+  - sidebar panel colour
+  - hero button yellow
+  - cashback badge colour
+  - "BLACK FRIDAY" pill colours
+  - card border opacity
+  - heading and card-price sizes
+  - the font: Eneba's looks like Metropolis, so I used the closest Google Font,
+    Montserrat
+  - the offer row: there's no product-page screenshot, so I based it on the cart
+    row
+
+  A product-page screenshot would settle the offer row, which is one of your two
+  deep dives.
+
+  Day 1 build
+
+  - Database: five migrations covering the full schema. The digital-keys table
+    has a CHECK constraint so one key can never belong to two orders, and a test
+    confirms the database rejects a violation.
+  - Go API: a health endpoint, JSON errors in one shape, and migrations that run
+    on startup, since Render's free tier has no pre-deploy step.
+  - Seed data: 133 products, 536 offers and 3,177 keys, the same on every run.
+    It uses real titles with Steam cover art (all URLs checked), made-up
+    sellers, about 10% sold-out offers, price history, and the homepage blocks.
+    - Prices were coming out like €30.46; they now all end in 9.
+    - Steam has no portrait art for DLCs, so the two DLCs use landscape art
+      instead.
+  - Frontend: Vite + React + TypeScript with Eneba's two-bar header. The
+    placeholder name is "Keymarket": my first pick, "Keyforge", is an existing
+    game's name. Pick your own whenever you like.
+  - Deploy files and docs: render.yaml, vercel.json and a README with deploy
+    steps. I updated CLAUDE.md, and changed it to say chat exports stay in
+    ~/Documents/[rompts/.
+
+  What you need to do
+
+  1. Deploy using the 5 steps in the README: Neon, then Render, seed production
+     once, then Vercel. Paste me the Render and Vercel URLs and I'll fill in
+     vercel.json and the README.
+  2. Commit? Nothing is committed yet. I checked that backend/.env and
+     node_modules won't be included. Say the word and I'll commit it as the
+     day-1 commit and push.
+
+  The API (port 8080) and Vite (port 5173) are still running in the background,
+  so you can open http://localhost:5173 now.
+
+✻ Crunched for 13m 31s · done 11:14 PM

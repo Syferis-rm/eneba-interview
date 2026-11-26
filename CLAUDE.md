@@ -79,4 +79,4 @@ Never commit `.env` files or real keys. Keep `.env.example` up to date.
 - Every digital-key status change must be conditional (`WHERE status = …`) and checked for rows affected.
 - Never log digital-key codes, passwords, session tokens or Stripe secrets.
 - The author must be able to explain every line. Prefer the simpler solution, and point out anything non-obvious when proposing it.
-- Agent chat exports (`/export`) are saved to `~/Documents/[rompts/`, outside the repo. Don't move or copy them. The full chat history is a required deliverable.
+- Agent chat exports (`/export`) are saved to `docs/ai-log/` in the repo. The full chat history is a required deliverable, so they are committed. Check them for secrets before committing.
