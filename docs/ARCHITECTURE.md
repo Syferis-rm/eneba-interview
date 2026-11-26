@@ -128,8 +128,8 @@ Putting price on `products` would mean one product row per seller. Search would 
 | Catalog | `GET /products?q=&platform=&region=&kind=&min_price=&max_price=&sort=&page=&limit=` | `sort`: relevance (default with `q`), bestselling (default without), price_asc, price_desc, newest. Multi-value filters repeat the key (`platform=steam&platform=xbox`). Prices in cents; price filters use the lowest in-stock offer, so sold-out products drop out. `limit` ≤ 48, `page` ≤ 500. Invalid values → 400 `invalid_param`. |
 | | `GET /facets` | platforms, regions, kinds (with product counts), sort options, price range. The filter UI and sort dropdown are backend-driven too. Counts are catalog-wide, not per current filter. |
 | Product | `GET /products/{slug}` | details + offers + `editions` (same `game_group`, other platform/region) |
-| | `GET /products/{slug}/offers?sort=price\|rating\|sales&in_stock=1` | |
-| | `GET /offers/{id}/price-history` | |
+| | `GET /products/{slug}/offers?sort=price\|rating\|sales&in_stock=1` | active offers only, live stock, sold-out last, one `is_best`; includes sort options |
+| | `GET /products/{slug}/price-history` | lowest price per day, last 90 days |
 | Search | `GET /search/suggest?q=` | top 6 hits for header autocomplete |
 | Cart (auth) | `GET /cart`, `PUT /cart/items/{offerId}`, `DELETE /cart/items/{offerId}`, `POST /cart/merge` | |
 | Checkout (auth) | `POST /checkout` | returns `{checkout_url}` |
@@ -207,17 +207,38 @@ Tiers come first, so a typo-level match can never beat a product whose name was 
 
 ## 6. Product page with multi-seller offers (deep)
 
-- **Header:** cover, title, platform and region badges, a region-activation note, the lowest price, and "You save X%" vs MSRP.
-- **Editions switcher:** other platform/region SKUs from the same `game_group`, as on Eneba.
-- **Offers table:**
-  - Each row: seller name, rating, sales count, stock, price, and "Add to cart" for *that* offer.
-  - Sort by price / rating / sales, with an in-stock toggle. Sort state lives in the URL.
-  - The best price is highlighted and becomes the primary call-to-action. Out-of-stock offers are shown disabled at the bottom.
-- **Price sparkline:** lowest offer price over time, from `offer_price_history` (cuttable).
-- **Correctness:**
-  - Stock is computed from available keys in the same query as the offers.
-  - The cart stores `offer_id`. Prices are re-read on the server at checkout. If an offer's price changed since it was added, the cart shows the change.
-- **Tests:** handler tests for offer sorting, stock counts, inactive offers hidden, and 404 on an unknown slug.
+Three endpoints in `internal/product`, loaded in parallel by the page, so the offers table re-sorts without reloading the rest and a failing chart never blocks buying.
+
+**`GET /products/{slug}`**
+- Product fields, platform, region with its activation note ("Can be activated in Europe only.").
+- Price summary with the same definition as the store card: the lowest price among active offers with an available key, the number of such offers, and "You save X%" vs MSRP. The discount rule lives in `internal/pricing`, shared with the store grid, so the two can't show different numbers.
+- `editions`: every SKU with the same `game_group` (the current one marked), each with its own lowest price. The Elden Ring DLC shares the slug prefix but not the `game_group`, so it is correctly not an edition.
+
+**`GET /products/{slug}/offers?sort=price|rating|sales&in_stock=1`**
+- Inactive (paused) offers are never returned.
+- Stock is counted live from `digital_keys` (`status = 'available'`) in the same query as the offers, via the partial index. Reserved keys don't count, so two shoppers can't both see "1 in stock" for one key.
+- Sold-out offers are always listed after every buyable offer, whatever the sort. `in_stock=1` hides them.
+- Ties end in price then id, so the order is deterministic.
+- `is_best`: exactly one offer, the cheapest in stock (then best-rated). It is chosen from all in-stock offers, not from the sorted/filtered list, so the badge stays on the same offer whichever way the table is sorted.
+- The response includes the sort options and labels, so the dropdown is backend-driven like the store's.
+
+**`GET /products/{slug}/price-history`**
+- Lowest price per day over the last 90 days, across currently active offers. This was planned per offer (`/offers/{id}/price-history`); per product fits the question the chart answers ("is now a good time to buy?").
+- We don't record stock over time, so a past low may have come from an offer that was sold out that day. Fine for a trend line.
+
+**Frontend (`/product/:slug`)**
+- Header: cover, title, platform and region badges, activation note, editions switcher (links with `replace`, so flipping editions doesn't fill the back button), and price chart.
+- Buy box: "From" price, struck-through MSRP and saving, the best offer's seller. **Add to cart is disabled until the cart exists (day 5).**
+- Offers table: seller, rating, sales, stock, price, Add to cart per offer. The best offer has a yellow left border and badge; sold-out rows are dimmed. Sort and the in-stock toggle live in the URL (`replace`, so re-sorting adds no history entries).
+- The price chart is a hand-written SVG polyline; one small series doesn't need a chart library.
+
+**Tests (`product/product_test.go`)**
+- 404 on an unknown slug for all three endpoints.
+- Price summary equals the cheapest in-stock offer; editions are the same game with exactly one current.
+- Each sort orders correctly within the in-stock and sold-out groups; sold-out always last; exactly one best, the cheapest in stock, identical across sorts; `in_stock=1`; stock equals available keys; paused offers hidden; invalid sort is 400.
+- Stock is live: reserving a key lowers stock by one; when the best offer sells out, the next cheapest becomes best and the product's price follows.
+- Price history is ascending, within 90 days, and its last point is today's lowest active price.
+- Checked the tests can fail: removing the "sold-out last" ordering from the SQL makes two of them fail.
 
 ---
 

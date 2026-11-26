@@ -12,6 +12,7 @@ import (
 	"github.com/Syferis-rm/eneba-interview/backend/internal/catalog"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/health"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/httpx"
+	"github.com/Syferis-rm/eneba-interview/backend/internal/product"
 )
 
 type Deps struct {
@@ -36,6 +37,9 @@ func New(deps Deps) http.Handler {
 		r.Get("/healthz", health.Handler(deps.DB))
 
 		r.Get("/products", catalog.ListHandler(deps.DB))
+		r.Get("/products/{slug}", product.DetailHandler(deps.DB))
+		r.Get("/products/{slug}/offers", product.OffersHandler(deps.DB))
+		r.Get("/products/{slug}/price-history", product.HistoryHandler(deps.DB))
 		r.Get("/facets", catalog.FacetsHandler(deps.DB))
 		r.Get("/search/suggest", catalog.SuggestHandler(deps.DB))
 	})
