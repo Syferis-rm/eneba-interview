@@ -17,8 +17,6 @@ services:
         sync: false # paste the Neon connection string in the dashboard
       - key: FRONTEND_URL
         sync: false # the Vercel URL, e.g. https://eneba-interview.vercel.app
-      - key: SESSION_SECRET
-        generateValue: true
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET

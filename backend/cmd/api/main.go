@@ -46,7 +46,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
-		Handler: server.New(server.Deps{DB: pool}),
+		Handler: server.New(server.Deps{DB: pool, SecureCookies: cfg.IsProduction()}),
 		// Timeouts so a slow or malicious client can't hold connections forever.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

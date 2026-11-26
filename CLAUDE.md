@@ -51,7 +51,7 @@ make test                    # Go tests, run with -p 1 against eneba_test (needs
 make vet                     # go vet + gofmt check
 stripe listen --forward-to localhost:8080/api/v1/webhooks/stripe   # local webhooks
 ```
-Required env vars (backend): `DATABASE_URL`, `SESSION_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_URL`.
+Required env vars (backend): `DATABASE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_URL`. (No session secret: tokens are random and stored hashed, nothing is signed.)
 Never commit `.env` files or real keys. Keep `.env.example` up to date.
 
 ## Code style

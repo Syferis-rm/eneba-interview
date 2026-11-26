@@ -28,6 +28,8 @@ func TestRouter(t *testing.T) {
 		{"/api/v1/products?sort=nope", http.StatusBadRequest},
 		{"/api/v1/products/no-such-game", http.StatusNotFound},
 		{"/api/v1/products/no-such-game/offers", http.StatusNotFound},
+		{"/api/v1/home", http.StatusOK},
+		{"/api/v1/auth/me", http.StatusUnauthorized}, // RequireAuth is applied
 		{"/api/v1/does-not-exist", http.StatusNotFound},
 		{"/healthz", http.StatusNotFound}, // only mounted under /api/v1
 	}

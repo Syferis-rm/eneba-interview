@@ -123,8 +123,8 @@ Putting price on `products` would mean one product row per seller. Search would 
 
 | Area | Endpoint | Notes |
 |---|---|---|
-| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | sets / clears the session cookie |
-| Home | `GET /home` | `{blocks: [{id, type, title, status, data}]}` |
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | JSON bodies only; sets / clears the session cookie; login+register rate-limited |
+| Home | `GET /home` | `{blocks: [{id, component, source, title, status, data}]}` |
 | Catalog | `GET /products?q=&platform=&region=&kind=&min_price=&max_price=&sort=&page=&limit=` | `sort`: relevance (default with `q`), bestselling (default without), price_asc, price_desc, newest. Multi-value filters repeat the key (`platform=steam&platform=xbox`). Prices in cents; price filters use the lowest in-stock offer, so sold-out products drop out. `limit` ≤ 48, `page` ≤ 500. Invalid values → 400 `invalid_param`. |
 | | `GET /facets` | platforms, regions, kinds (with product counts), sort options, price range. The filter UI and sort dropdown are backend-driven too. Counts are catalog-wide, not per current filter. |
 | Product | `GET /products/{slug}` | details + offers + `editions` (same `game_group`, other platform/region) |
@@ -141,20 +141,29 @@ Putting price on `products` would mean one product row per seller. Search would 
 
 ## 4. Backend-driven homepage (simple)
 
-**Backend**
-- Go interface: `type Provider interface { Type() string; Fetch(ctx context.Context, cfg json.RawMessage) (any, error) }`.
-- One package per block type (`banner`, `bestsellers`, `deals`, `collection`), each owning its own tables and migrations. Providers don't import each other. That's the "own service / own database" boundary inside a monolith, and any provider could later be moved behind an HTTP client without changing the handler or the frontend.
-- `GET /home`:
+**Backend (`internal/home`)**
+- `type Provider interface { Type() string; Component() string; Fetch(ctx, config json.RawMessage) (any, error) }`.
+  - `Type` matches `home_blocks.type`. `Component` names the frontend component that renders the data, so several providers can share one (best sellers and collections are both `product_rail`).
+- One package per provider under `home/providers/`, each owning its tables. Providers don't import each other; product cards come from `catalog.ByIDs` / `catalog.List`, so a homepage card has exactly the store card's price and stock.
+
+| `home_blocks.type` | Component | Data |
+|---|---|---|
+| `hero_banner` | `hero_banner` | banners inside their `starts_at`/`ends_at` window, by priority |
+| `bestsellers` | `product_rail` | the catalog's best-selling sort (30-day units sold, then `seed_popularity`) |
+| `collection` | `product_rail` | `collection_items` in curated order; config `{"collection": slug, "limit": n}` |
+| `deals` | `deal_grid` | running deals whose offer is active **and in stock**, with that offer's price |
+
+- `GET /home` → `{blocks: [{id, component, source, title, status, data}]}`:
   1. Reads enabled `home_blocks` ordered by `position`.
-  2. Fetches every block concurrently (errgroup), each with its own timeout.
-  3. A failed or slow block is returned with `status: "error"` and no data. The rest of the page still renders.
-  4. Unknown block types are skipped and logged.
-- Payloads are render-ready: titles, links, images, prices and discount badges all come from the API.
+  2. Fetches all blocks concurrently (a `sync.WaitGroup`; each goroutine writes its own slot, so the layout order is kept). Each block has its own 2 s timeout.
+  3. A block that errors, panics or times out comes back as `status: "error"` with no data; the rest of the page still renders. Unknown types are skipped and logged.
+  4. Config `limit` defaults per provider and is capped at 48.
+- Tests: seeded layout and order; render-ready payloads; collection order; disabling, reordering and adding rows change the page with no code change; a bad-config block fails alone; fake providers that error, panic and hang (the hang is cut off at the timeout); sold-out, expired and paused deals disappear.
 
 **Frontend**
-- `BlockRenderer` maps `type` → component: `hero_banner`, `product_rail`, `deal_grid`, `collection_tiles`.
-- Unknown types and error blocks render nothing.
-- There are **no** product IDs, titles, ordering, URLs or copy in the frontend. Changing the homepage means changing rows in `home_blocks`; no frontend deploy is needed.
+- `BlockRenderer` maps `component` → `HeroBanner`, `ProductRail`, `DealGrid`. Error blocks and unknown components render nothing.
+- There are **no** product IDs, titles, ordering, URLs or copy in the frontend.
+- The hero carousel uses manual dots, not auto-rotation (moving content is hard to read and an accessibility problem).
 
 ---
 
@@ -279,12 +288,20 @@ Three endpoints in `internal/product`, loaded in parallel by the page, so the of
 
 ## 8. Authentication (simple but secure)
 
-- Email + password, hashed with **bcrypt** (cost 12). Errors are generic ("invalid email or password"). Login has a small per-IP rate limit.
-- **Server-side sessions:** a 32-byte random token in an `HttpOnly; Secure; SameSite=Lax` cookie. Only its SHA-256 hash is stored in `sessions`, with an expiry. Logout deletes the row, so revocation is instant.
+`internal/auth`, endpoints `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`.
+
+- **Passwords:** bcrypt cost 12. 8+ characters, at most 72 bytes (bcrypt ignores the rest, and Go's bcrypt rejects longer input, so it's an explicit error).
+- **Email:** `citext`, so uniqueness and login are case-insensitive. Sign-up relies on the UNIQUE constraint (no check-then-insert race) and maps the violation to 409.
+- **No user enumeration on login:** "no such email" and "wrong password" return the same 401 body, and an unknown email is still compared against a dummy bcrypt hash so both take the same time. Sign-up can't hide that an email exists (the user needs to know to log in); the rate limit keeps that from being used in bulk.
+- **Sessions:** a 32-byte random token (base64url) in an `HttpOnly; SameSite=Lax` cookie, `Secure` in production. Only its SHA-256 is stored in `sessions` (SHA-256, not bcrypt: the token has 256 bits of entropy, nothing to brute-force). 30-day expiry; expired sessions of a user are cleaned up at login. Logout deletes the row, so revocation is instant.
+- **No session secret:** nothing is signed, so `SESSION_SECRET` was removed from the config.
+- **Middleware:** `LoadUser` on every `/api/v1` request puts the user (if any) in the context; `RequireAuth` returns 401 on routes that need one.
+- **CSRF:** `SameSite=Lax` blocks cross-site POSTs carrying the cookie, and auth endpoints only accept `application/json` (415 otherwise), which a plain HTML form on another site can't send.
+- **Rate limit:** 10 login/register attempts per IP per 15 minutes (429 + `Retry-After`). In memory with a fixed window: resets on restart and counts per instance, fine for one Render instance. Known limit: chi's `RealIP` trusts `X-Forwarded-For`, so a client hitting the Render URL directly could rotate fake IPs.
 - **Same-origin:** Vercel rewrites `/api/*` to Render, so there's no CORS setup and no third-party-cookie problem.
-- **CSRF:** `SameSite=Lax` blocks cross-site POSTs, and the API only accepts `application/json` bodies.
 - **Why not JWT:** revocation, refresh tokens and localStorage XSS exposure add moving parts with no benefit at this scale.
-- `RequireAuth` middleware on the backend; route guard on the frontend redirects to `/login?next=…`.
+- **Frontend:** `AuthProvider` asks `GET /auth/me` (the cookie is unreadable to JS) and caches the user; login/logout write into that cache, and logout drops all other cached queries. `RequireAuth` redirects to `/login?next=…`; `next` must be a same-site path (`/…`, not `//…`) so a crafted link can't redirect off-site. `/account` is the first protected page.
+- Tests: cookie flags; bcrypt hash and SHA-256 token storage checked in the database; case-insensitive uniqueness; validation cases; identical errors for wrong password and unknown email; me / logout / revoked / expired / made-up sessions; 415 for form bodies; Secure flag in production; 429 after the limit; the limiter's window with a fake clock.
 
 ---
 
