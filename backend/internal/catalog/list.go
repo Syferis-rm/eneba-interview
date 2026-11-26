@@ -69,6 +69,39 @@ type query struct {
 	args                 args
 }
 
+// cardColumns and cardFrom are the product-card part of every list query
+// (store, search, homepage rails), so a card always has the same fields
+// and the same price definition wherever it appears. scanItem reads
+// cardColumns in this order.
+const cardColumns = `p.id, p.slug, p.title, p.cover_url, p.kind, pl.slug, pl.name, r.slug, r.name,
+	best.min_price, p.msrp_cents, best.offer_count`
+
+// best: lowest price and number of offers a buyer can actually purchase
+// right now (active AND at least one available key). LATERAL means it is
+// computed only for products that pass the other filters, using the
+// offers(product_id, …) unique index and the partial index on available
+// keys. Stock is always derived from keys, never stored.
+//
+// sales: units sold in the last 30 days, for "best selling". Zero until
+// checkout exists, so seed_popularity is the next tie-breaker.
+const cardFrom = `
+	FROM products p
+	JOIN platforms pl ON pl.id = p.platform_id
+	JOIN regions r ON r.id = p.region_id
+	LEFT JOIN LATERAL (
+		SELECT min(o.price_cents) AS min_price, count(*) AS offer_count
+		FROM offers o
+		WHERE o.product_id = p.id AND o.is_active
+		  AND EXISTS (SELECT 1 FROM digital_keys k WHERE k.offer_id = o.id AND k.status = 'available')
+	) best ON true
+	LEFT JOIN LATERAL (
+		SELECT coalesce(sum(oi.quantity), 0) AS sold
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		WHERE oi.product_id = p.id AND o.status = 'fulfilled'
+		  AND o.paid_at > now() - interval '30 days'
+	) sales ON true`
+
 // buildQuery turns validated params (and the already-normalized search
 // text, "" for none) into SQL. All values go in as arguments; the only
 // strings concatenated into SQL are fixed fragments chosen by a switch.
@@ -76,31 +109,7 @@ func buildQuery(p Params, normalized string) query {
 	var q query
 	score := ""
 
-	// best: lowest price and number of offers a buyer can actually purchase
-	// right now (active AND at least one available key). LATERAL means it is
-	// computed only for products that pass the other filters, using the
-	// offers(product_id, …) unique index and the partial index on available
-	// keys. Stock is always derived from keys, never stored.
-	//
-	// sales: units sold in the last 30 days, for "best selling". Zero until
-	// checkout exists, so seed_popularity is the next tie-breaker.
-	q.from = `
-		FROM products p
-		JOIN platforms pl ON pl.id = p.platform_id
-		JOIN regions r ON r.id = p.region_id
-		LEFT JOIN LATERAL (
-			SELECT min(o.price_cents) AS min_price, count(*) AS offer_count
-			FROM offers o
-			WHERE o.product_id = p.id AND o.is_active
-			  AND EXISTS (SELECT 1 FROM digital_keys k WHERE k.offer_id = o.id AND k.status = 'available')
-		) best ON true
-		LEFT JOIN LATERAL (
-			SELECT coalesce(sum(oi.quantity), 0) AS sold
-			FROM order_items oi
-			JOIN orders o ON o.id = oi.order_id
-			WHERE oi.product_id = p.id AND o.status = 'fulfilled'
-			  AND o.paid_at > now() - interval '30 days'
-		) sales ON true`
+	q.from = cardFrom
 
 	var conds []string
 	if normalized != "" {
@@ -153,13 +162,12 @@ func buildQuery(p Params, normalized string) query {
 func (q query) listSQL(limit, offset int) (string, []any) {
 	a := slices.Clone(q.args)
 	sql := fmt.Sprintf(`
-		SELECT p.id, p.slug, p.title, p.cover_url, p.kind, pl.slug, pl.name, r.slug, r.name,
-		       best.min_price, p.msrp_cents, best.offer_count
+		SELECT %s
 		%s
 		%s
 		ORDER BY %s
 		LIMIT %s OFFSET %s`,
-		q.from, q.where, q.orderBy, a.add(limit), a.add(offset))
+		cardColumns, q.from, q.where, q.orderBy, a.add(limit), a.add(offset))
 	return sql, a
 }
 
@@ -222,6 +230,23 @@ func List(ctx context.Context, db *pgxpool.Pool, p Params) (Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// ByIDs returns product cards for the given ids, in the given order
+// (array_position keeps a hand-picked collection in its curated order).
+// Unknown ids are skipped.
+func ByIDs(ctx context.Context, db *pgxpool.Pool, ids []int64) ([]Item, error) {
+	rows, err := db.Query(ctx, `SELECT `+cardColumns+cardFrom+`
+		WHERE p.id = ANY($1)
+		ORDER BY array_position($1::bigint[], p.id)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("products by id: %w", err)
+	}
+	items, err := pgx.CollectRows(rows, scanItem)
+	if err != nil {
+		return nil, fmt.Errorf("scan products by id: %w", err)
+	}
+	return items, nil
 }
 
 func scanItem(row pgx.CollectableRow) (Item, error) {
