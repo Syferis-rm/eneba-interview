@@ -1,0 +1,143 @@
+.page {
+  padding-block: var(--space-8);
+}
+
+.heading {
+  margin-bottom: var(--space-6);
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  font-weight: var(--weight-bold);
+}
+
+.layout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.results {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  flex-basis: 100%;
+}
+
+.chip {
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-input-bg);
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--color-yellow);
+}
+
+.clear,
+.link {
+  border: none;
+  background: none;
+  color: var(--color-yellow);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.clear:hover,
+.link:hover {
+  text-decoration: underline;
+}
+
+.count {
+  color: var(--color-text-secondary);
+}
+
+.sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.sortLabel {
+  color: var(--color-text-secondary);
+}
+
+.select {
+  height: var(--input-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-none);
+  background: var(--color-input-bg);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min-width), 100%), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--transition-fast);
+}
+
+/* Old results stay visible while new ones load. */
+.stale {
+  opacity: var(--opacity-stale);
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-5);
+  background: var(--color-surface);
+  font-size: var(--text-h4);
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+}
+
+.pageButton {
+  height: var(--input-height);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-text);
+  border-radius: var(--radius-none);
+  background: transparent;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.pageButton:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+@media (max-width: 760px) {
+  .layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sort {
+    margin-left: 0;
+  }
+}

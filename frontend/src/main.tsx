@@ -5,6 +5,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { StatusPage } from './pages/StatusPage'
+import { StorePage } from './pages/StorePage'
 import './styles/global.css'
 
 const queryClient = new QueryClient({
@@ -19,6 +20,7 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { path: '/', element: <StatusPage /> },
+      { path: '/store', element: <StorePage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

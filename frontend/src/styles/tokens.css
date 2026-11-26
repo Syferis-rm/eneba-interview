@@ -86,6 +86,7 @@
   --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
+  --space-filter-gap: 2px;     /* gap between filter groups / offer rows */
 
   /* ---------- Layout ---------- */
   --container-max: 1200px;
@@ -94,7 +95,18 @@
   --nav-height: 50px;
   --sidebar-width: 220px;
   --card-width: 224px;
+  /* Grid cards shrink to this before the grid drops a column: 4 columns
+     beside the sidebar on desktop, 2 on phones. */
+  --card-min-width: 170px;
   --search-height: 56px;
+  --search-max-width: 550px;
+  --icon-size: 24px;
+  --thumb-sm-width: 30px;     /* suggestion thumbnail, 3:4 like covers */
+  --thumb-sm-height: 40px;
+  --logo-mark-size: 36px;
+  --checkbox-size: 20px;
+  --checkbox-border: 1.5px;
+  --badge-padding: 2px 6px;
   --input-height: 40px;
   --button-height: 44px;
 
@@ -107,6 +119,10 @@
   /* ---------- Elevation (flat UI; only floating layers get a shadow) ---------- */
   --shadow-none: none;
   --shadow-popover: 0 8px 24px rgba(17, 4, 48, 0.55);
+
+  /* ---------- Opacity ---------- */
+  --opacity-disabled: 0.4;
+  --opacity-stale: 0.6;   /* previous results while new ones load */
 
   /* ---------- Motion ---------- */
   --transition-fast: 120ms ease-out;

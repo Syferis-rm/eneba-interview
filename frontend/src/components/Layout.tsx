@@ -1,9 +1,13 @@
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, useSearchParams } from 'react-router'
 import styles from './Layout.module.css'
+import { SearchBox } from './SearchBox'
 
 // App shell: two-bar header like Eneba (top bar + nav bar), then the page.
-// The search box is a placeholder until day 2 wires it to /search/suggest.
+// The search box lives here so it is available on every page.
 export function Layout() {
+  const [params] = useSearchParams()
+  const q = params.get('q') ?? ''
+
   return (
     <>
       <header className={styles.header}>
@@ -13,18 +17,10 @@ export function Layout() {
             keymarket
           </Link>
 
-          <form className={styles.search} role="search" onSubmit={(e) => e.preventDefault()}>
-            <svg className={styles.searchIcon} viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
-              <path d="m20 20-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            <input
-              className={styles.searchInput}
-              type="search"
-              placeholder="Search for games, gift cards and more"
-              aria-label="Search"
-            />
-          </form>
+          {/* On /store?q=… the box shows what was searched. Keyed by q so
+              navigating to another search (back button, "did you mean")
+              resets the box instead of syncing state in an effect. */}
+          <SearchBox key={q} initialQuery={q} />
 
           <nav className={styles.account} aria-label="Account">
             <span className={styles.locale}>English | EUR</span>

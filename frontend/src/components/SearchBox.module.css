@@ -1,0 +1,121 @@
+/* Eneba's search: transparent, square, thin light border. */
+.search {
+  position: relative;
+  flex: 1;
+  max-width: var(--search-max-width);
+}
+
+.icon {
+  position: absolute;
+  left: var(--space-4);
+  top: 50%;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  transform: translateY(-50%);
+  color: var(--color-text);
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  height: var(--search-height);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) * 2 + var(--icon-size));
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-none);
+  font-size: var(--text-search);
+  font-weight: var(--weight-semibold);
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+/* Suggestions dropdown: floating layer, so it gets the popover shadow. */
+.list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: var(--z-popover);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--search-height);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  border-top: 1px solid var(--color-divider);
+}
+
+.option:first-child {
+  border-top: none;
+}
+
+.active {
+  background: var(--color-surface-sunken);
+}
+
+.thumb {
+  flex: none;
+  width: var(--thumb-sm-width);
+  height: var(--thumb-sm-height);
+  object-fit: cover;
+  background: var(--color-input-bg);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.title {
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mark {
+  background: none;
+  color: var(--color-yellow);
+}
+
+.meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--color-text-muted);
+}
+
+.price {
+  flex: none;
+  font-size: var(--text-price-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.all {
+  justify-content: center;
+  min-height: var(--input-height);
+  color: var(--color-yellow);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 760px) {
+  .search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
