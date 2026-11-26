@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Syferis-rm/eneba-interview/backend/internal/pricing"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/search"
 )
 
@@ -228,19 +229,6 @@ func scanItem(row pgx.CollectableRow) (Item, error) {
 	err := row.Scan(&it.ID, &it.Slug, &it.Title, &it.CoverURL, &it.Kind,
 		&it.Platform.Slug, &it.Platform.Name, &it.Region.Slug, &it.Region.Name,
 		&it.MinPriceCents, &it.MSRPCents, &it.OfferCount)
-	it.DiscountPercent = discountPercent(it.MinPriceCents, it.MSRPCents)
+	it.DiscountPercent = pricing.DiscountPercent(it.MinPriceCents, it.MSRPCents)
 	return it, err
-}
-
-// discountPercent rounds down, so we never advertise a bigger saving than
-// the real one. Nil when there's no price, no MSRP, or no saving.
-func discountPercent(price, msrp *int) *int {
-	if price == nil || msrp == nil || *msrp <= 0 || *price >= *msrp {
-		return nil
-	}
-	pct := (*msrp - *price) * 100 / *msrp
-	if pct == 0 {
-		return nil
-	}
-	return &pct
 }
