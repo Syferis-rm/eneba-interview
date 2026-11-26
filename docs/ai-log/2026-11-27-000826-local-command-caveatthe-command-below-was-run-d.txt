@@ -1,0 +1,1832 @@
+ ▐▛███▛█   Claude Code v2.1.331
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~/Documents/GitHub/eneba-interview
+
+
+❯ /clear                                                                        
+
+❯ Commit everything as the day-1 commit, then push to GitHub. Show me git       
+  status first so I can check nothing secret is included.                       
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Quick content scan of the files that could hold secrets:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I haven't committed anything yet. Here's what would go in.
+
+  53 files would be staged (the full list is above). In short: root config
+  (.gitignore, CLAUDE.md, Makefile, README.md, docker-compose.yml, render.yaml),
+  backend/ (Go code, migrations, tests, go.mod/go.sum, .env.example), frontend/
+  (Vite app, package-lock.json, vercel.json), docs/, and
+  scripts/init-test-db.sql.
+
+  Secret check:
+  - backend/.env is on disk but .gitignore excludes it, so it won't be
+    committed.
+  - backend/.env.example only has placeholders: the local docker database
+    credentials eneba:eneba, SESSION_SECRET=change-me, and empty Stripe keys.
+  - I searched every file going in (except package-lock.json) for Stripe key
+    patterns (sk_, pk_, whsec_) and Neon connection strings with passwords.
+    Nothing matched.
+  - node_modules/, dist/ and editor folders are ignored.
+
+  Push target: origin → https://github.com/Syferis-rm/eneba-interview.git,
+  branch main.
+
+  If this looks right, say so and I'll commit it as "Day 1: project scaffold,
+  schema, seed data, health endpoint" and push it to origin main. Tell me if
+  you'd like a different commit message.
+
+✻ Churned for 16s · done Thursday 11:19 PM
+
+❯ it looks correct                                                              
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+❯ Walk me through what you built today as if I'm the interviewer: the           
+  migrations (why each table and constraint), how the seed stays deterministic, 
+  how testdb works, and why migrations run on startup. Then ask me 5 questions  
+  about it.                                                                     
+
+● The commit worked but the push failed because git has no GitHub credentials.
+  While I check that, I'll read the day-1 code so the walkthrough matches what's
+  actually in it.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Push status
+
+  The commit exists locally (f2dd54d Day 1: project scaffold, schema, seed data,
+  health endpoint), but the push to GitHub failed: git has no credentials for
+  https://github.com, and the gh CLI isn't installed. Either of these will fix
+  it:
+
+  - HTTPS with a token: install gh, then run ! gh auth login followed by ! git 
+    push -u origin main.
+  - SSH: if you already have an SSH key on GitHub, run ! git remote set-url 
+    origin git@github.com:Syferis-rm/eneba-interview.git && git push -u origin 
+    main.
+
+  ---
+
+  Day 1 walkthrough (interview version)
+
+  The big idea in the schema
+
+  The main modelling decision is that a product doesn't have a price; offers do.
+  Eneba is a marketplace, so one listing ("Elden Ring (PC) Steam Key GLOBAL")
+  is sold by several sellers at different prices. The product page compares
+  those offers, and it's one of my two deep-dive areas, so the schema is built
+  around it.
+
+  Migrations, one by one
+
+  00001_extensions
+  - pg_trgm and unaccent are there for typo-tolerant search (day 2). Trigram
+    similarity matches "eldin ring" to "Elden Ring".
+  - citext lets the email column compare case-insensitively, so Bob@x.com and
+    bob@x.com can't both register and I don't need lower() in every query.
+  - I checked that Neon supports all three.
+
+  00002_catalog
+  - platforms and regions are small lookup tables, not free-text columns. The
+    store filters come from them, so filter options come from the backend rather
+    than being hardcoded in the frontend. regions.activation_note is the "Can
+    be activated in: Europe" line on the product page.
+  - products: one row is one sellable SKU, meaning game + platform + region.
+    - UNIQUE (game_group, platform_id, region_id): one game can't have two
+      "Steam / Europe" SKUs.
+    - game_group links the SKUs of the same game, which powers the "other
+      editions" switcher.
+    - kind is text with a CHECK rather than a Postgres ENUM. Adding a new kind
+      is then a constraint change instead of ALTER TYPE.
+    - search_aliases text[] holds abbreviations like "gta v" and "bg3" that
+      trigram matching alone would never find.
+    - seed_popularity stands in for sales data until real orders exist. It's
+      used for best sellers and to break ties in search ranking.
+    - msrp_cents is optional and only used to calculate the discount percentage.
+  - sellers: rating is numeric(2,1) with CHECK 0–5, and sales_count >= 0. These
+    are the trust signals shown next to each offer.
+  - offers: one seller, one product, one price.
+    - UNIQUE (product_id, seller_id): a seller lists a product only once, so the
+      offer list never shows duplicates.
+    - price_cents > 0 is an integer in cents. Floats can't represent money
+      exactly.
+    - is_active lets a seller pause an offer without deleting it, so order
+      history that references it stays valid.
+  - offer_price_history: weekly price points for the product-page price chart.
+    It's indexed on (offer_id, recorded_at) because that's the only way it's
+    ever read.
+  - digital_keys is the most important table.
+    - Stock is never stored. It's always count(*) of available keys, so there is
+      no counter that can drift out of sync with reality.
+    - status can be available, reserved or sold.
+    - CHECK ((status = 'available') = (order_id IS NULL)) means a key is
+      attached to an order exactly when it isn't available. Because there's a
+      single order_id column, one key can't belong to two orders. The database
+      enforces both rules, not just application code.
+    - There's a partial index on offer_id WHERE status = 'available'. Stock
+      counts and reservations (day 5, FOR UPDATE SKIP LOCKED) only look at
+      available keys, so the index contains only those rows and shrinks as keys
+      sell.
+    - code is UNIQUE, so the same key can't be sold twice by mistake.
+    - The order_id FK is added in 00004 because the orders table doesn't exist
+      yet at this point.
+
+  00003_users
+  - users.id is a UUID, so user IDs can't be guessed or enumerated.
+  - sessions stores only the SHA-256 hash of the session token. The browser
+    keeps the raw token in an httpOnly cookie. If the database leaked, the
+    hashes couldn't be used to log in. I use SHA-256 rather than bcrypt here
+    because the token is 256 random bits; a slow hash only matters for
+    low-entropy secrets like passwords.
+
+  00004_commerce
+  - carts: user_id UNIQUE, one cart per user.
+  - cart_items point at an offer, not a product, because you buy from a specific
+    seller.
+    - The primary key (cart_id, offer_id) means adding the same offer again
+      increases the quantity instead of adding a row.
+    - Quantity is limited to 1–10.
+    - added_price_cents is used only to show "price changed". Checkout always
+      re-reads the current offer price, because the server is authoritative on
+      prices.
+  - orders
+    - The UUID id is safe to put in URLs.
+    - stripe_session_id UNIQUE maps a webhook back to exactly one order.
+    - total_cents >= 0.
+    - user_id has no ON DELETE CASCADE: deleting a user should not silently
+      erase their purchase history.
+  - order_items is a snapshot of title, slug, seller name and unit price at
+    purchase time. If a title is renamed or a price changes later, the receipt
+    stays what it was.
+    - Its FK to offers has no cascade either. That also prevents deleting an
+      offer that has sales, which would otherwise cascade-delete its sold keys.
+  - stripe_events has the event ID as its primary key. Stripe delivers webhooks
+    at least once, so on day 5 every event will be inserted with ON CONFLICT DO 
+    NOTHING. If no row was inserted, it's a duplicate and gets skipped. This is
+    what makes the webhook idempotent.
+
+  00005_home
+  - home_blocks holds only the layout: position, type, title, enabled, and a
+    jsonb config. type matches a Go provider. Reordering or disabling homepage
+    sections is a database update, not a frontend deploy.
+    - Positions are 10, 20, 30… so a block can be inserted between two others
+      without renumbering.
+  - Each provider has its own content tables: banners (with a scheduling
+    window), deals, and collections/collection_items. Best sellers has no table;
+    it aggregates order_items.
+  - I used jsonb for config because each block type needs different settings,
+    and a column per setting would leave most columns empty.
+
+  How the seed stays deterministic
+
+  - rand.New(rand.NewPCG(2027, 11)) uses a fixed seed with math/rand/v2's PCG
+    generator. Its output is specified and stable, so the same seed gives the
+    same sequence on every machine.
+  - The input data (games, sellers, editions) lives in ordered slices in
+    data.go, not maps. Go randomises map iteration order, which would make the
+    output change from run to run.
+  - The deal picker uses slices.SortStableFunc, so offers with equal discounts
+    keep their seed order. Plain sort would pick arbitrarily between ties.
+  - Key codes come from the same RNG. A seen map regenerates collisions, and the
+    regeneration is itself deterministic.
+  - The whole seed runs in one transaction: either the whole catalog is there or
+    none of it is. It refuses to run on a database that already has products
+    unless -reset is passed (ErrAlreadySeeded), so make seed can't wipe data by
+    accident. -reset uses RESTART IDENTITY, so IDs are the same after every
+    reseed too.
+  - For speed, products and offers are sent in a pgx.Batch (one network round
+    trip), and price history and keys use COPY. This matters when seeding Neon
+    from a laptop.
+  - Honest caveat: timestamps aren't deterministic, because now is the actual
+    current time, rounded to the hour. That's deliberate so deal end dates and
+    price history are relative to today. Also, TestSeed only compares the counts
+    from two runs, not the full contents. A bug that changed prices without
+    changing counts would pass.
+
+  How testdb works
+
+  - testdb.New(t) connects to TEST_DATABASE_URL, defaulting to the eneba_test
+    database that scripts/init-test-db.sql creates in docker-compose. It then
+    runs the real migrations and truncates every table in public except
+    goose_db_version, with RESTART IDENTITY CASCADE.
+  - It uses a real Postgres instead of mocks because the behaviour that matters
+    lives in the database: CHECK constraints, unique violations, SKIP LOCKED,
+    trigram ranking. A mock would only test my assumptions about Postgres. The
+    last subtest in TestSeed shows this: the database itself rejects a reserved
+    key with no order.
+  - Truncation finds tables dynamically through pg_tables, so new migrations
+    never need the test helper updated.
+  - Trade-off: all packages share one database, so make test runs with -p 1, one
+    package at a time. Otherwise two packages would truncate each other's data
+    mid-test. It's slower, but simple. The alternative would be one database or
+    schema per package, or wrapping each test in a transaction that's rolled
+    back.
+
+  Why migrations run on startup
+
+  - Render's free tier has no pre-deploy command, so the API migrates itself in
+    main before it starts listening.
+  - The SQL files are compiled into the binary with //go:embed, so the deployed
+    API doesn't need the files on disk.
+  - goose records applied versions, so re-running on every boot does nothing
+    once the schema is up to date. If a migration fails, the process exits
+    before serving traffic, and Render keeps the previous instance running
+    because the new one never becomes healthy.
+  - Known limitation: with several instances booting at once, they could race to
+    apply the same migration. I use goose's simple global goose.Up, which
+    doesn't take a lock. With one free Render instance that can't happen. If it
+    scaled, I'd run migrations as a separate deploy step or use goose's locking
+    Provider API.
+
+  ---
+
+  Five questions for you
+
+  1. Two shoppers click "Buy" at the same moment on an offer with one key left.
+     Walk me through what stops both of them getting it. Which parts of the
+     day-1 schema help, and what still has to happen in the checkout code on day
+     5?
+  2. Why does cart_items reference offer_id instead of product_id? What would
+     break, or get harder, if it referenced the product?
+  3. The digital_keys CHECK constraint ties status to order_id. What does it not
+     enforce that it arguably should, for example around reserved_until and
+     sold_at? Would you add those constraints?
+  4. Stripe sends the same checkout.session.completed webhook twice, and the
+     second one arrives while the first is still being processed. Is a
+     stripe_events row with ON CONFLICT DO NOTHING enough on its own? Where
+     exactly must that insert happen relative to marking keys as sold?
+  5. Your seed test only compares counts between two runs. How would you change
+     it to actually prove the seed is deterministic, and what would you do about
+     the time.Now() timestamps?
+
+✻ Baked for 56s · done Thursday 11:20 PM
+
+※ recap: I committed day 1 locally and gave you the interview walkthrough with five questions, but the push to GitHub failed because git has no credentials. Next, run `! gh auth login` or switch the remote to SSH, then push. (turn off recaps in /config)
+
+❯ i installed github cli, try again                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● gh is installed, but it isn't logged into GitHub yet, so I still can't push.
+  Logging in is interactive (it opens a browser), so you'll need to run it
+  yourself:
+
+  ! gh auth login
+
+  Choose GitHub.com, then HTTPS, and say yes when it asks to authenticate Git
+  with your GitHub credentials. That last step is what lets git push work. When
+  it's done, tell me and I'll push the commit. If you skipped that step, I'll
+  run gh auth setup-git before pushing.
+
+✻ Cogitated for 7s · done Thursday 11:24 PM
+
+❯ done, logged in — push it                                                     
+
+  Pushed to main (ctrl+o to expand)
+
+● The day-1 commit is pushed. f2dd54d Day 1: project scaffold, schema, seed 
+  data, health endpoint is now on origin/main at
+  https://github.com/Syferis-rm/eneba-interview, and your local main is in sync
+  with it.
+
+  I also ran gh auth setup-git, so future pushes will log in through gh
+  automatically.
+
+  The five interview questions from earlier are still open whenever you want to
+  answer them.
+
+✻ Cooked for 11s · done Thursday 11:27 PM
+
+❯ let's start day 2:                                                            
+  Following docs/ARCHITECTURE.md, scaffold the Go backend in backend/:          
+  - chi router, config from env vars, structured logging                        
+  - Postgres connection (pgx) and SQL migrations (golang-migrate) for the full  
+  data model                                                                    
+  - GET /health                                                                 
+  - Dockerfile + docker-compose.yml with a local Postgres                       
+  - Makefile with run, test, migrate, seed                                      
+    Keep it simple: handlers -> service -> repository. Explain the layering     
+  briefly when done.                                                            
+    Also i deleted the mistyped propmts folder and moved the logs to ai-logs so 
+  keep all exports there now                                                    
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Declined to answer Claude's questions:
+  ⎿  · The prompt you pasted describes the day-1 scaffold, and most of it 
+     already exists in the commit we just pushed: chi, env config, slog, pgx, 
+     all 5 migrations, the health endpoint, docker-compose Postgres, and a 
+     Makefile with api/test/migrate/seed. It also conflicts with ARCHITECTURE.md
+     in two places: it asks for golang-migrate (we use goose) and for 
+     handlers→service→repository layers (the docs say one package per domain 
+     with thin handlers). The only thing missing is a Dockerfile. Day 2 in the 
+     plan is catalog + search. What should I do? (Start catalog + search 
+     (Recommended) / Add the missing scaffold bits / Redo it as the prompt says)
+     · I couldn't find an 'ai-logs' folder. Both exports are in docs/ai-log/ 
+     inside the repo (not committed yet), and ~/Documents/[rompts/ still exists 
+     with the same two files. Where should exports go from now on? (Repo: 
+     docs/ai-log/ / Rename to docs/ai-logs/ / Outside repo: 
+     ~/Documents/ai-logs/)
+
+❯ lets start day 2 also i removed the faulty [ropts folder and moved it to      
+  docs/ai-log                                                                   
+
+● I'll update the log location in CLAUDE.md, ARCHITECTURE.md and my memory
+  first, then read the catalog and search spec in ARCHITECTURE.md.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'm moving all log references to docs/ai-log/. The old ~/Documents/[rompts/
+  folder still holds the same two files, and I'm leaving it in place for you to
+  delete when you like. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview && sed -i 's#^- Agent chat exports
+      (`/export`) are saved to `~/Documents/\[rompts/`, outside the repo. Don.t
+      move or copy…)
+  ⎿  CLAUDE.md:82:- Agent chat exports (`/export`) are saved to `docs/ai-lo
+     g/` in the repo. The full chat history is a required deliverable, so t
+     hey are committed. Check them for secrets before committing.
+     … +2 lines (ctrl+o to expand)
+  ⎿  Updated CLAUDE.md +1 -1
+      79  - Every digital-key status change must be conditional (`WHERE s
+          tatus = …`) and checked for rows affected.
+      80  - Never log digital-key codes, passwords, session tokens or Str
+          ipe secrets.
+      81  - The author must be able to explain every line. Prefer the sim
+          pler solution, and point out anything non-obvious when proposin
+          g it.
+      82 -- Agent chat exports (`/export`) are saved to `~/Documents/[rom
+         -pts/`, outside the repo. Don't move or copy them. The full chat
+         - history is a required deliverable.                            
+      82 +- Agent chat exports (`/export`) are saved to `docs/ai-log/` in
+         + the repo. The full chat history is a required deliverable, so 
+         +they are committed. Check them for secrets before committing.  
+  ⎿  Updated docs/ARCHITECTURE.md +1 -1
+      257  | 4 | Homepage blocks + auth |
+      258  | 5 | Cart + checkout + keys |
+      259  | 6 | Eneba styling pass, responsive layout, empty and error s
+           tates |
+      260 -| 7 | Hardening, README / docs, final chat-log export (kept in
+          - `~/Documents/[rompts/`) |                                    
+      260 +| 7 | Hardening, README / docs, final chat-log export (kept in
+          + `docs/ai-log/`) |                                            
+      261 
+      262  ---
+      263 
+
+  Ran 1 shell command, wrote 1 memory (ctrl+o to expand)
+
+● Now the frontend side: the existing files and the design system.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I have the context I need. Before writing anything, I'll check the toolchain
+  and the local database.
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll start with the search normalizer as a SQL function and try it in psql
+  before committing to it as a migration.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The normalizer checks out: "eldn rign" scores 0.38, so the 0.3 threshold
+  holds, and the gibberish query scores 0. Next I'm checking whether
+  array_to_string is immutable, then rewriting the function as a plpgsql loop. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both are STABLE (s), so they can't be used directly in a generated column.
+  I'll wrap them in functions declared IMMUTABLE and explain why that's safe.
+  Here's the migration:
+
+● Write(backend/migrations/00006_search.sql)
+  ⎿  Wrote 81 lines to backend/migrations/00006_search.sql
+       1 -- +goose Up
+       2 
+       3 -- search_normalize is the ONE normalization rule for search. It
+          is applied
+       4 -- to the stored text (generated columns below) and to the user'
+         s query (in
+       5 -- the search SQL), so the two sides can never be normalized dif
+         ferently.
+       6 --   lowercase + strip accents   "Pokémon"          → "pokemon"
+       7 --   drop apostrophes            "Baldur's Gate"    → "baldurs g
+     … +75 lines (~4 KB) (ctrl+o to expand)
+
+● Update(backend/migrations/00006_search.sql)
+  ⎿  Added 2 lines, removed 2 lines
+      13  -- Declared IMMUTABLE so it can be used in generated columns. u
+          naccent() is
+      14  -- only STABLE because its dictionary could in theory be edited
+          ; calling it
+      15  -- with an explicit, schema-qualified dictionary is the documen
+          ted way to
+      16 --- treat it as immutable. If the dictionary ever changed, we'd 
+         -re-run this                                                    
+      17 --- migration's UPDATE to recompute the columns.                
+      16 +-- treat it as immutable. If the dictionary ever changed, store
+         +d values would                                                 
+      17 +-- go stale; `UPDATE products SET title = title` recomputes the
+         +m.                                                             
+      18  -- +goose StatementBegin
+      19  CREATE FUNCTION search_normalize(s text) RETURNS text
+      20  LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● One false positive: "Xbox Series X|S" became "xbox series 10 s", which would
+  be wrong text to rank and suggest on. I'm dropping x from the numeral list,
+  since in game titles it's usually a letter. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend && python3 - <<'EOF'
+      p='migrations/00006_search.sql'…)
+  ⎿  25:    roman  text[] := ARRAY['ii', 'iii', 'iv', 'v', 'vi', 'vii', 'vi
+     ii', 'ix'];
+     26:    arabic text[] := ARRAY['2', '3', '4', '5', '6', '7', '8', '9'];
+     … +35 lines (ctrl+o to expand)
+  ⎿  Updated backend/migrations/00006_search.sql +5 -4
+      19  CREATE FUNCTION search_normalize(s text) RETURNS text
+      20  LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+      21  DECLARE
+      22 -    -- "i" is left out on purpose: it's an English word ("I Am 
+         -Bread") far                                                    
+      23 -    -- more often than a numeral in game titles.               
+      24 -    roman  text[] := ARRAY['ii', 'iii', 'iv', 'v', 'vi', 'vii',
+         - 'viii', 'ix', 'x'];                                           
+      25 -    arabic text[] := ARRAY['2', '3', '4', '5', '6', '7', '8', '
+         -9', '10'];                                                     
+      22 +    -- "i" and "x" are left out on purpose: in game titles they
+         +'re a word                                                     
+      23 +    -- ("I Am Bread") or a letter ("Xbox Series X|S") far more 
+         +often than                                                     
+      24 +    -- a numeral.                                              
+      25 +    roman  text[] := ARRAY['ii', 'iii', 'iv', 'v', 'vi', 'vii',
+         + 'viii', 'ix'];                                                
+      26 +    arabic text[] := ARRAY['2', '3', '4', '5', '6', '7', '8', '
+         +9'];                                                           
+      27  BEGIN
+      28      s := lower(public.unaccent('public.unaccent'::regdictionary
+          , s));
+      29      s := regexp_replace(s, '[''’]', '', 'g');
+
+● Migration 00006 was already applied to the local dev database, but it has
+  never been pushed, so editing it is fine. I'll roll it back by hand and apply
+  it again:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The migration is done; I'm splitting the Go side into a search package for
+  matching, ranking and query logging, and a catalog package for the list
+  builder, filters, facets and handlers, with catalog importing search so both
+  paths share one query. · summary
+
+● Write(backend/internal/search/search.go)
+  ⎿  Wrote 131 lines to backend/internal/search/search.go
+       1 // Package search decides which products match a text query and 
+         how they
+       2 // rank. It produces SQL fragments; the catalog package puts the
+         m into its
+       3 // one product-list query, so header autocomplete and the store 
+         results can
+       4 // never disagree.
+       5 //
+       6 // Normalization ("Pokémon" → "pokemon", "gta v" → "gta 5") happ
+         ens in the
+     … +125 lines (ctrl+o to expand)
+
+● Update(backend/internal/search/search.go)
+  ⎿  Added 1 line, removed 1 line
+      110      WHERE similarity(search_name, $1) >= $2
+      111      ORDER BY similarity(search_name, $1) DESC, seed_popularity
+            DESC
+      112      LIMIT 1`, normalized, didYouMeanThreshold).Scan(&name)
+      113 -  if err == pgx.ErrNoRows {                                   
+      113 +  if errors.Is(err, pgx.ErrNoRows) {                          
+      114      return "", nil
+      115    }
+      116    if err != nil {
+
+● Update(backend/internal/search/search.go)
+  ⎿  Added 1 line
+      11 
+      12  import (
+      13    "context"
+      14 +  "errors"                                                     
+      15    "fmt"
+      16    "log/slog"
+      17    "strings"
+
+● Write(backend/internal/catalog/params.go)
+  ⎿  Wrote 142 lines to backend/internal/catalog/params.go
+       1 package catalog
+       2 
+       3 import (
+       4   "fmt"
+       5   "net/url"
+       6   "slices"
+       7   "strconv"
+       8 
+       9   "github.com/Syferis-rm/eneba-interview/backend/internal/search
+         "
+     … +133 lines (ctrl+o to expand)
+
+● Now the list query itself, which is the core of the store and the search:
+
+● Write(backend/internal/catalog/list.go)
+  ⎿  Wrote 244 lines to backend/internal/catalog/list.go
+       1 // Package catalog lists products for the store page and the hea
+         der search:
+       2 // filters, sorting, pagination and facets. Text matching and ra
+         nking come
+       3 // from the search package; this package owns the one query they
+          plug into.
+       4 package catalog
+       5 
+       6 import (
+       7   "context"
+     … +237 lines (ctrl+o to expand)
+
+● I'll tidy two things: use slices.Clone instead of a hand-rolled helper, and
+  put the score straight into ORDER BY, since the card never displays it.
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend/internal/catalog && python3
+      - <<'EOF'
+      p='list.go'…)
+  ⎿  Updated backend/internal/catalog/list.go +14 -12
+       6  import (
+       7          "context"
+       8          "fmt"
+       9 +        "slices"                                               
+      10          "strconv"
+      11          "strings"
+      12 
+     ...
+      64  // query is the SQL for one list request, split so the count qu
+          ery can
+      65  // reuse FROM + WHERE without the ORDER BY / LIMIT.
+      66  type query struct {
+      66 -        from, where, score, orderBy string                     
+      67 -        args                        args                       
+      67 +        from, where, orderBy string                            
+      68 +        args                 args                              
+      69  }
+      70 
+      71  // buildQuery turns validated params (and the already-normalize
+          d search
+      72  // text, "" for none) into SQL. All values go in as arguments; 
+          the only
+      73  // strings concatenated into SQL are fixed fragments chosen by 
+          a switch.
+      74  func buildQuery(p Params, normalized string) query {
+      74 -        q := query{score: "0"}                                 
+      75 +        var q query                                            
+      76 +        score := ""                                            
+      77 
+      78          // best: lowest price and number of offers a buyer can 
+          actually purchase
+      79          // right now (active AND at least one available key). L
+          ATERAL means it is
+     ...
+      105          if normalized != "" {
+      106                  ph := q.args.add(normalized)
+      107                  conds = append(conds, search.Match(ph))
+      106 -                q.score = search.Score(ph)                    
+      108 +                score = search.Score(ph)                      
+      109          }
+      110          if len(p.Platforms) > 0 {
+      111                  conds = append(conds, "pl.slug = ANY("+q.args.
+           add(p.Platforms)+")")
+     ...
+      133          popularity := "sales.sold DESC, p.seed_popularity DESC
+           "
+      134          switch p.Sort {
+      135          case SortRelevance:
+      134 -                q.orderBy = "score DESC, " + popularity + ", p
+          -.id"                                                          
+      136 +                if score == "" { // ParseParams never allows t
+          +his; be safe anyway                                           
+      137 +                        score = "0"                           
+     … +42 lines (ctrl+o to expand)
+
+● Next are facets and the HTTP handlers:
+
+● Write(backend/internal/catalog/facets.go)
+  ⎿  Wrote 102 lines to backend/internal/catalog/facets.go
+      1 package catalog
+      2 
+      3 import (
+      4   "context"
+      5   "fmt"
+      6 
+      7   "github.com/jackc/pgx/v5"
+      8   "github.com/jackc/pgx/v5/pgxpool"
+      9 )
+     … +93 lines (ctrl+o to expand)
+
+● The price-range query doesn't match its own comment: it takes min and max over
+  all offers, not over each product's lowest price. I'll fix it.
+
+● Update(backend/internal/catalog/facets.go)
+  ⎿  Added 8 lines, removed 4 lines
+      76    // Same definition of "buyable price" as the list query's bes
+          t lateral.
+      77    var lo, hi *int
+      78    if err := db.QueryRow(ctx, `
+      79 -    SELECT min(o.price_cents), max(o.price_cents)              
+      80 -    FROM offers o                                              
+      81 -    WHERE o.is_active                                          
+      82 -      AND EXISTS (SELECT 1 FROM digital_keys k WHERE k.offer_id
+         - = o.id AND k.status = 'available')`,                          
+      79 +    SELECT min(min_price), max(min_price)                      
+      80 +    FROM (                                                     
+      81 +      SELECT min(o.price_cents) AS min_price                   
+      82 +      FROM offers o                                            
+      83 +      WHERE o.is_active                                        
+      84 +        AND EXISTS (SELECT 1 FROM digital_keys k WHERE k.offer_
+         +id = o.id AND k.status = 'available')                          
+      85 +      GROUP BY o.product_id                                    
+      86 +    ) per_product`,                                            
+      87    ).Scan(&lo, &hi); err != nil {
+      88      return f, fmt.Errorf("price facet: %w", err)
+      89    }
+
+● Write(backend/internal/catalog/handler.go)
+  ⎿  Wrote 92 lines to backend/internal/catalog/handler.go
+      1 package catalog
+      2 
+      3 import (
+      4   "context"
+      5   "log/slog"
+      6   "net/http"
+      7   "time"
+      8 
+      9   "github.com/jackc/pgx/v5/pgxpool"
+     … +83 lines (ctrl+o to expand)
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend && python3 - <<'EOF'
+      p='internal/server/server.go'…)  ⎿  Updated backend/internal/server/server.go +5
+       9          "github.com/go-chi/chi/v5/middleware"
+      10          "github.com/jackc/pgx/v5/pgxpool"
+      11 
+      12 +        "github.com/Syferis-rm/eneba-interview/backend/internal
+         +/catalog"                                                      
+      13          "github.com/Syferis-rm/eneba-interview/backend/internal
+          /health"
+      14          "github.com/Syferis-rm/eneba-interview/backend/internal
+          /httpx"
+      15  )
+     ...
+      34          r.Route("/api/v1", func(r chi.Router) {
+      35                  r.NotFound(httpx.NotFound)
+      36                  r.Get("/healthz", health.Handler(deps.DB))
+      37 +                                                               
+      38 +                r.Get("/products", catalog.ListHandler(deps.DB)
+         +)                                                              
+      39 +                r.Get("/facets", catalog.FacetsHandler(deps.DB)
+         +)                                                              
+      40 +                r.Get("/search/suggest", catalog.SuggestHandler
+         +(deps.DB))                                                     
+      41          })
+      42 
+      43          return r
+
+● It builds and go vet is clean. Now the tests. I'll start with the ranking
+  table, because it's the part most likely to need tuning.
+
+● Write(backend/internal/catalog/helpers_test.go)
+  ⎿  Wrote 53 lines to backend/internal/catalog/helpers_test.go
+       1 package catalog
+       2 
+       3 import (
+       4   "context"
+       5   "encoding/json"
+       6   "net/http"
+       7   "net/http/httptest"
+       8   "testing"
+       9 
+      10   "github.com/go-chi/chi/v5"
+     … +43 lines (ctrl+o to expand)
+
+● Write(backend/internal/catalog/search_test.go)
+  ⎿  Wrote 217 lines to backend/internal/catalog/search_test.go
+       1 package catalog
+       2 
+       3 import (
+       4   "context"
+       5   "net/url"
+       6   "strings"
+       7   "testing"
+       8 )
+       9 
+      10 // TestSearchRanking is the search quality suite: real queries a
+     … +208 lines (~7 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The index check failed: Postgres chose a sequential scan even with 5,000 rows.
+  Let me see what else failed before deciding how to fix it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 27 ranking cases pass; the filter test failed only because my assumption
+  was wrong, since "elden ring" fuzzy-matching "Elder" is a legitimate weak
+  match, so I'll use a region with no products instead, and I'm checking the
+  index test's planner costs next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The index is being used for both the LIKE and <% conditions, but the planner
+  prefers a sequential scan at 5,000 rows, so I'm retrying with more realistic
+  filler titles to find where the switch happens. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The planner only switches to the index above roughly 50k–100k rows, so the
+  architecture doc's "~5k products" EXPLAIN check was wrong. I'm switching the
+  test to 100k word-like titles inside a rolled-back transaction and fixing the
+  doc. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend/internal/catalog && python3
+      - <<'EOF'
+      p='search_test.go'…)
+  ⎿  ok      github.com/Syferis-rm/eneba-interview/backend/internal/catalog
+      22.7
+     14s
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated backend/internal/catalog/search_test.go +33 -26
+       5          "net/url"
+       6          "strings"
+       7          "testing"
+       8 +                                                               
+       9 +        "github.com/jackc/pgx/v5"                              
+      10  )
+      11 
+      12  // TestSearchRanking is the search quality suite: real queries 
+          a shopper
+     ...
+      126 
+      127          t.Run("no did-you-mean when filters excluded the match
+           ", func(t *testing.T) {
+      128                  var res Result
+      127 -                getJSON(t, srv, "/products?q=elden+ring&platfo
+          -rm=nintendo", 200, &res)                                      
+      129 +                // No products are seeded for the UK region, s
+          +o any query is empty.                                         
+      130 +                getJSON(t, srv, "/products?q=elden+ring&region
+          +=united-kingdom", 200, &res)                                  
+      131                  if res.Total != 0 {
+      132                          t.Fatalf("total = %d, want 0", res.Tot
+           al)
+      133                  }
+     ...
+      171          })
+      172  }
+      173 
+      171 -// TestSearchUsesIndex checks the GIN trigram index is actuall
+          -y used once                                                   
+      172 -// the table is big enough for the planner to prefer it. With 
+          -only ~130                                                     
+      173 -// seeded products a sequential scan is cheaper (and correctly
+          - chosen), so                                                  
+      174 -// we add 5,000 filler products first.                        
+      174 +// TestSearchUsesIndex checks the trigram index serves the sea
+          +rch query at                                                  
+      175 +// realistic catalog size. Below roughly 50k products Postgres
+          + correctly                                                    
+      176 +// prefers a sequential scan (reading a few hundred pages beat
+          +s any index),                                                 
+      177 +// so we add 100k filler products, inside a transaction that i
+          +s rolled back.                                                
+      178  func TestSearchUsesIndex(t *testing.T) {
+      179 +        if testing.Short() {                                  
+      180 +                t.Skip("inserts 100k rows")                   
+      181 +        }                                                     
+      182          pool, _ := seeded(t)
+      183          ctx := context.Background()
+      184 
+      179 -        // md5 text gives each filler title realistic, varied 
+          -trigrams.                                                     
+      180 -        if _, err := pool.Exec(ctx, `                         
+      181 -                INSERT INTO products (slug, title, kind, platf
+          -orm_id, region_id, game_group)                                
+      182 -                SELECT 'filler-' || g, 'Filler ' || md5(g::tex
+          -t) || ' ' || md5((g * 7)::text), 'game',                      
+      183 -                       (SELECT min(id) FROM platforms), (SELEC
+          -T min(id) FROM regions), 'filler-' || g                       
+     … +55 lines (ctrl+o to expand)
+
+● Everything passes, but the 100k-row insert takes the package about 22 s, so go
+  test -short skips the index test for a faster run. I'm checking that the "did
+  you mean" case actually ran rather than being skipped. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The skipped test proved nothing, since the fuzzy match still found something
+  for "satisfuctoryy". I'm searching for a query that truly returns zero results
+  but sits close to a game name. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● "Did you mean" rarely fires because fuzzy matching usually catches typos
+  first; "fazmofobia" scores 0.27 against a 0.3 threshold, and its suggestion
+  scores 0.143, just under my 0.15 cut-off. I'm checking how real gibberish
+  scores before I lower that cut-off. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Gibberish scores below 0.09, but "fortnite" (not in the catalog) scores 0.136
+  against "forza horizon 5", so no single threshold separates it from the good
+  "fazmofobia" at 0.143. I'm keeping 0.15 so that a wrong suggestion never shows
+  up, and I'm now looking for a test query that falls between the two
+  thresholds. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Every candidate already gets fuzzy results, so the gap between the two
+  thresholds is narrow. I'm brute-forcing it by generating typo variants of each
+  game name and checking which ones land in that gap. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Zero-result and suggestion checks pass for "hllw knght" and "lithel compeny",
+  but "hedis 2" suggests the wrong game, so I'll note that limit in the docs and
+  update the test next. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend/internal/catalog && python3
+      - <<'EOF'
+      p='search_test.go'…)
+  ⎿  --- PASS: TestSearchNoResults (0.65s)
+         --- PASS: TestSearchNoResults/garbage_finds_nothing_and_is_logged
+     (0.03s)
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated backend/internal/catalog/search_test.go +23 -9
+      111                  }
+      112          })
+      113 
+      114 -        t.Run("did you mean", func(t *testing.T) {            
+      115 -                // Too far from anything for the 0.3 match thr
+          -eshold, but close to                                          
+      116 -                // one game's name.                           
+      114 +        // Typos too far off for the 0.3 match threshold, but 
+          +close enough to one                                           
+      115 +        // game's name for a suggestion. Most typos never get 
+          +here: fuzzy                                                   
+      116 +        // matching already finds them, so "did you mean" is t
+          +he last resort.                                               
+      117 +        for _, tt := range []struct{ q, want string }{        
+      118 +                {"hllw knght", "hollow knight"},              
+      119 +                {"lithel compeny", "lethal company"},         
+      120 +        } {                                                   
+      121 +                t.Run("did you mean "+tt.want, func(t *testing
+          +.T) {                                                         
+      122 +                        var res Result                        
+      123 +                        getJSON(t, srv, "/products?q="+url.Que
+          +ryEscape(tt.q), 200, &res)                                    
+      124 +                        if res.Total != 0 {                   
+      125 +                                t.Fatalf("q=%q matched %d prod
+          +ucts; the test needs a zero-result typo", tt.q, res.Total)    
+      126 +                        }                                     
+      127 +                        if res.DidYouMean == nil || *res.DidYo
+          +uMean != tt.want {                                            
+      128 +                                t.Fatalf("q=%q: did_you_mean =
+          + %v, want %q", tt.q, res.DidYouMean, tt.want)                 
+      129 +                        }                                     
+      130 +                })                                            
+      131 +        }                                                     
+      132 +                                                              
+      133 +        t.Run("gibberish gets no suggestion", func(t *testing.
+          +T) {                                                          
+      134                  var res Result
+      118 -                getJSON(t, srv, "/products?q="+url.QueryEscape
+          -("satisfuctoryy"), 200, &res)                                 
+      119 -                if res.Total != 0 {                           
+      120 -                        t.Skipf("query matched %d products; pi
+          -ck a further-off typo", res.Total)                            
+      135 +                getJSON(t, srv, "/products?q=xqzjvw", 200, &re
+          +s)                                                            
+      136 +                if res.DidYouMean != nil {                    
+      137 +                        t.Errorf("did_you_mean = %q, want none
+          +", *res.DidYouMean)                                           
+      138                  }
+      122 -                if res.DidYouMean == nil || *res.DidYouMean !=
+          - "satisfactory" {                                             
+      123 -                        t.Fatalf("did_you_mean = %v, want sati
+          -sfactory", res.DidYouMean)                                    
+      124 -                }                                             
+      139          })
+      140 
+      141          t.Run("no did-you-mean when filters excluded the match
+           ", func(t *testing.T) {
+
+● Search works and is tested. Now the store-side handler tests (filters, sorts,
+  paging, validation, facets) and pure unit tests for parameter parsing:
+
+● Write(backend/internal/catalog/list_test.go)
+  ⎿  Wrote 216 lines to backend/internal/catalog/list_test.go
+       1 package catalog
+       2 
+       3 import (
+       4   "cmp"
+       5   "net/http"
+       6   "slices"
+       7   "testing"
+       8 
+       9   "github.com/Syferis-rm/eneba-interview/backend/internal/httpx"
+      10 )
+     … +206 lines (ctrl+o to expand)
+
+● I left a placeholder itoa helper in that file. Replacing it with strconv.Itoa:
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● My replacement pattern didn't match because of the quote placement. Fixing
+  that one line directly:
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend && sed -i
+      's/+itoa(page)/+strconv.Itoa(page)/' internal/catalog/list_test.go && grep
+      -n 'strconv' internal/catalog…)
+  ⎿  7:      "strconv"
+     117:                    getJSON(t, srv,
+     "/products?sort=price_asc&limit=48&page="+strconv.
+     Itoa(page), 200, &res)
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated backend/internal/catalog/list_test.go +1 -1
+      114                  seen := map[string]bool{}
+      115                  for page := 1; ; page++ {
+      116                          var res Result
+      117 -                        getJSON(t, srv, "/products?sort=price_
+          -asc&limit=48&page="+itoa(page), 200, &res)                    
+      117 +                        getJSON(t, srv, "/products?sort=price_
+          +asc&limit=48&page="+strconv.Itoa(page), 200, &res)            
+      118                          if res.Total != all.Total {
+      119                                  t.Fatalf("page %d: total = %d,
+            want %d", page, res.Total, all.Total)
+      120                          }
+
+● The full backend suite passes. I'll also add the new routes to the router
+  wiring test, then move on to the frontend.
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/backend && python3 - <<'EOF'
+      p='internal/server/server_test.go'…)
+  ⎿  ok      github.com/Syferis-rm/eneba-interview/backend/internal/server
+      0.116
+     s
+  ⎿  Updated backend/internal/server/server_test.go +4
+      22                  wantStatus int
+      23          }{
+      24                  {"/api/v1/healthz", http.StatusOK},
+      25 +                {"/api/v1/products", http.StatusOK},           
+      26 +                {"/api/v1/facets", http.StatusOK},             
+      27 +                {"/api/v1/search/suggest?q=elden", http.StatusO
+         +K},                                                            
+      28 +                {"/api/v1/products?sort=nope", http.StatusBadRe
+         +quest},                                                        
+      29                  {"/api/v1/does-not-exist", http.StatusNotFound}
+          ,
+      30                  {"/healthz", http.StatusNotFound}, // only moun
+          ted under /api/v1
+      31          }
+● Frontend next. First, the typed API client for the three endpoints:
+
+● Write(frontend/src/api/catalog.ts)
+  ⎿  Wrote 58 lines to frontend/src/api/catalog.ts
+       1 import { apiGet } from './client'
+       2 
+       3 /** Mirrors backend/internal/catalog.Item */
+       4 export type ProductItem = {
+       5   id: number
+       6   slug: string
+       7   title: string
+       8   cover_url: string | null
+       9   kind: string
+      10   platform: Ref
+     … +48 lines (ctrl+o to expand)
+
+● Write(frontend/src/components/Price.tsx)
+  ⎿  Wrote 13 lines to frontend/src/components/Price.tsx
+      1 // Prices arrive as integer cents (EUR) from the API and are only
+         formatted
+      2 // here. Eneba writes the currency after the number: "71.55 €".
+      3 const formatter = new Intl.NumberFormat('en-IE', { minimumFractio
+        nDigits: 2, maximumFractionDigits: 2 })
+      4 
+      5 export function formatPrice(cents: number): string {
+      6   return `${formatter.format(cents / 100)} €`
+      7 }
+      8 
+     … +5 lines (ctrl+o to expand)
+
+● Now the header SearchBox, the main frontend piece for search:
+
+● Write(frontend/src/components/SearchBox.tsx)
+  ⎿  Wrote 191 lines to frontend/src/components/SearchBox.tsx
+       1 import { keepPreviousData, useQuery } from '@tanstack/react-quer
+         y'
+       2 import { useEffect, useId, useRef, useState } from 'react'
+       3 import { useNavigate, useSearchParams } from 'react-router'
+       4 import { getSuggestions, type ProductItem } from '../api/catalog
+         '
+       5 import { Price } from './Price'
+       6 import styles from './SearchBox.module.css'
+       7 
+       8 const DEBOUNCE_MS = 200
+     … +183 lines (ctrl+o to expand)
+
+● Write(frontend/src/components/SearchBox.module.css)
+  ⎿  Wrote 121 lines to frontend/src/components/SearchBox.module.css
+       1 /* Eneba's search: transparent, square, thin light border. */
+       2 .search {
+       3   position: relative;
+       4   flex: 1;
+       5   max-width: 550px;
+       6 }
+       7 
+       8 .icon {
+       9   position: absolute;
+      10   left: var(--space-4);
+     … +111 lines (ctrl+o to expand)
+
+● I copied a few raw pixel values into components, which breaks the CLAUDE.md
+  rule, so I'm moving them into tokens and replacing the header's placeholder
+  search with the real component. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/frontend/src && python3 - <<'EOF'
+      import re…)
+  ⎿  components/SearchBox.module.css:115:@media (max-width: 760px) {
+     components/Layout.module.css:62:@media (max-width: 760px) {
+     import { Link, Outlet } from 'react-router'
+     … +24 lines (ctrl+o to expand)
+  ⎿  Updated frontend/src/styles/tokens.css +5
+       95    --sidebar-width: 220px;
+       96    --card-width: 224px;
+       97    --search-height: 56px;
+       98 +  --search-max-width: 550px;                                  
+       99 +  --icon-size: 24px;                                          
+      100 +  --thumb-sm-width: 30px;     /* suggestion thumbnail, 3:4 lik
+          +e covers */                                                   
+      101 +  --thumb-sm-height: 40px;                                    
+      102 +  --logo-mark-size: 36px;                                     
+      103    --input-height: 40px;
+      104    --button-height: 44px;
+      105 
+  ⎿  Updated frontend/src/components/SearchBox.module.css +6 -6
+       2  .search {
+       3    position: relative;
+       4    flex: 1;
+       5 -  max-width: 550px;                                            
+       5 +  max-width: var(--search-max-width);                          
+       6  }
+       7 
+       8  .icon {
+       9    position: absolute;
+      10    left: var(--space-4);
+      11    top: 50%;
+      12 -  width: 24px;                                                 
+      13 -  height: 24px;                                                
+      12 +  width: var(--icon-size);                                     
+      13 +  height: var(--icon-size);                                    
+      14    transform: translateY(-50%);
+      15    color: var(--color-text);
+      16    pointer-events: none;
+     ...
+      19  .input {
+      20    width: 100%;
+      21    height: var(--search-height);
+      22 -  padding: 0 var(--space-4) 0 calc(var(--space-4) * 2 + 24px); 
+      22 +  padding: 0 var(--space-4) 0 calc(var(--space-4) * 2 + var(--i
+         +con-size));                                                    
+      23    background: transparent;
+      24    border: 1px solid var(--color-border-strong);
+      25    border-radius: var(--radius-none);
+     ...
+      65 
+      66  .thumb {
+      67    flex: none;
+      68 -  width: 30px;                                                 
+      69 -  height: 40px;                                                
+      68 +  width: var(--thumb-sm-width);                                
+      69 +  height: var(--thumb-sm-height);                              
+      70    object-fit: cover;
+      71    background: var(--color-input-bg);
+      72  }
+  ⎿  Updated frontend/src/components/Layout.module.css +2 -39
+      21  .logoMark {
+      22    display: grid;
+      23    place-items: center;
+      24 -  width: 36px;                                                 
+      25 -  height: 36px;                                                
+      24 +  width: var(--logo-mark-size);                                
+      25 +  height: var(--logo-mark-size);                               
+      26    background: var(--color-yellow);
+      27    color: var(--color-on-yellow);
+      28    font-size: var(--text-h3);
+      29  }
+      30 
+      31 -/* Eneba's search: transparent, square, thin light border. */  
+      32 -.search {                                                      
+      33 -  position: relative;                                          
+      34 -  flex: 1;                                                     
+      35 -  max-width: 550px;                                            
+      36 -}                                                              
+      37 -                                                               
+      38 -.searchIcon {                                                  
+      39 -  position: absolute;                                          
+      40 -  left: var(--space-4);                                        
+      41 -  top: 50%;                                                    
+      42 -  width: 24px;                                                 
+      43 -  height: 24px;                                                
+      44 -  transform: translateY(-50%);                                 
+      45 -  color: var(--color-text);                                    
+      46 -}                                                              
+      47 -                                                               
+      48 -.searchInput {                                                 
+      49 -  width: 100%;                                                 
+      50 -  height: var(--search-height);                                
+      51 -  padding: 0 var(--space-4) 0 calc(var(--space-4) * 2 + 24px); 
+      52 -  background: transparent;                                     
+      53 -  border: 1px solid var(--color-border-strong);                
+      54 -  border-radius: var(--radius-none);                           
+      55 -  font-size: var(--text-search);                               
+      56 -  font-weight: var(--weight-semibold);                         
+      57 -}                                                              
+      58 -                                                               
+     … +18 lines (ctrl+o to expand)
+  ⎿  Updated frontend/src/components/Layout.tsx +3 -13
+      1  import { Link, Outlet } from 'react-router'
+      2  import styles from './Layout.module.css'
+      3 +import { SearchBox } from './SearchBox'                         
+      4 
+      5  // App shell: two-bar header like Eneba (top bar + nav bar), the
+         n the page.
+      5 -// The search box is a placeholder until day 2 wires it to /sear
+        -ch/suggest.                                                     
+      6 +// The search box lives here so it is available on every page.  
+      7  export function Layout() {
+      8    return (
+      9      <>
+     ...
+      14              keymarket
+      15            </Link>
+      16 
+      16 -          <form className={styles.search} role="search" onSubmi
+         -t={(e) => e.preventDefault()}>                                 
+      17 -            <svg className={styles.searchIcon} viewBox="0 0 24 
+         -24" aria-hidden="true">                                        
+      18 -              <circle cx="11" cy="11" r="7" fill="none" stroke=
+         -"currentColor" strokeWidth="2" />                              
+      19 -              <path d="m20 20-4-4" stroke="currentColor" stroke
+         -Width="2" strokeLinecap="round" />                             
+      20 -            </svg>                                             
+      21 -            <input                                             
+      22 -              className={styles.searchInput}                   
+      23 -              type="search"                                    
+      24 -              placeholder="Search for games, gift cards and mor
+         -e"                                                             
+      25 -              aria-label="Search"                              
+      26 -            />                                                 
+      27 -          </form>                                              
+      17 +          <SearchBox />                                        
+      18 
+      19            <nav className={styles.account} aria-label="Account">
+      20              <span className={styles.locale}>English | EUR</span
+          >
+
+● Next, the ProductCard component:
+
+● Write(frontend/src/components/ProductCard.tsx)
+  ⎿  Wrote 39 lines to frontend/src/components/ProductCard.tsx
+      1 import { Link } from 'react-router'
+      2 import type { ProductItem } from '../api/catalog'
+      3 import { Price } from './Price'
+      4 import styles from './ProductCard.module.css'
+      5 
+      6 // Eneba-style card: portrait cover with a platform strip, then t
+        itle,
+      7 // region, "From" price. All numbers (price, discount) come from 
+        the API.
+      8 export function ProductCard({ item }: { item: ProductItem }) {
+     … +31 lines (ctrl+o to expand)
+
+● Write(frontend/src/components/ProductCard.module.css)
+  ⎿  Wrote 111 lines to frontend/src/components/ProductCard.module.css
+       1 .card {
+       2   display: flex;
+       3   flex-direction: column;
+       4   border: 1px solid var(--color-border-card);
+       5   border-radius: var(--radius-none);
+       6   transition: border-color var(--transition-fast);
+       7 }
+       8 
+       9 .card:hover {
+      10   border-color: var(--color-border-card-hover);
+     … +101 lines (ctrl+o to expand)
+
+● Now the store page and the filter sidebar. All store state lives in the URL,
+  and the facets endpoint supplies the options.
+
+● Write(frontend/src/components/FilterSidebar.tsx)
+  ⎿  Wrote 128 lines to frontend/src/components/FilterSidebar.tsx
+       1 import { useEffect, useState } from 'react'
+       2 import type { FacetValue, Facets } from '../api/catalog'
+       3 import styles from './FilterSidebar.module.css'
+       4 
+       5 type Props = {
+       6   facets: Facets
+       7   params: URLSearchParams
+       8   onToggle: (key: string, value: string) => void
+       9   onPrice: (min: number | null, max: number | null) => void
+      10 }
+     … +118 lines (ctrl+o to expand)
+
+● Write(frontend/src/components/FilterSidebar.module.css)
+  ⎿  Wrote 103 lines to frontend/src/components/FilterSidebar.module.css
+       1 .sidebar {
+       2   display: flex;
+       3   flex-direction: column;
+       4   gap: var(--space-filter-gap);
+       5   width: var(--sidebar-width);
+       6   flex: none;
+       7 }
+       8 
+       9 .group {
+      10   display: flex;
+     … +93 lines (ctrl+o to expand)
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/frontend/src && python3 - <<'EOF'
+      p='styles/tokens.css'…)
+  ⎿  87:    // eslint-disable-next-line react-hooks/exhaustive-deps
+     {
+       "$schema": "./node_modules/oxlint/configuration_schema.json",
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated frontend/src/styles/tokens.css +4
+      86    --space-10: 40px;
+      87    --space-12: 48px;
+      88    --space-16: 64px;
+      89 +  --space-filter-gap: 2px;     /* gap between filter groups / o
+         +ffer rows */                                                   
+      90 
+      91    /* ---------- Layout ---------- */
+      92    --container-max: 1200px;
+     ...
+      101    --thumb-sm-width: 30px;     /* suggestion thumbnail, 3:4 lik
+           e covers */
+      102    --thumb-sm-height: 40px;
+      103    --logo-mark-size: 36px;
+      104 +  --checkbox-size: 20px;                                      
+      105 +  --checkbox-border: 1.5px;                                   
+      106 +  --badge-padding: 2px 6px;                                   
+      107    --input-height: 40px;
+      108    --button-height: 44px;
+      109 
+  ⎿  Updated frontend/src/components/ProductCard.module.css +1 -1
+      39    position: absolute;
+      40    top: var(--space-2);
+      41    left: var(--space-2);
+      42 -  padding: 2px 6px;                                            
+      42 +  padding: var(--badge-padding);                               
+      43    border-radius: var(--radius-md);
+      44    background: var(--color-cashback);
+      45    color: var(--color-on-yellow);
+
+● The eslint-disable comment is unnecessary because the project uses oxlint
+  without that rule. I'm replacing the sync effect by giving PriceGroup a key
+  built from the URL prices, so React remounts it whenever they change. 
+  · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/frontend/src/components && python3
+      - <<'EOF'
+      p='FilterSidebar.tsx'…)
+  ⎿  ok
+  ⎿  Updated frontend/src/components/FilterSidebar.tsx +9 -10
+      1 -import { useEffect, useState } from 'react'                     
+      1 +import { useState } from 'react'                                
+      2  import type { FacetValue, Facets } from '../api/catalog'
+      3  import styles from './FilterSidebar.module.css'
+      4 
+     ...
+      13  export function FilterSidebar({ facets, params, onToggle, onPri
+          ce }: Props) {
+      14    return (
+      15      <aside className={styles.sidebar} aria-label="Filters">
+      16 -      <PriceGroup params={params} facets={facets} onPrice={onPr
+         -ice} />                                                        
+      16 +      {/* key: when the URL's prices change elsewhere ("Clear a
+         +ll", back                                                      
+      17 +          button), remount so the inputs start from the new val
+         +ues. */}                                                       
+      18 +      <PriceGroup                                              
+      19 +        key={`${params.get('min_price')}-${params.get('max_pric
+         +e')}`}                                                         
+      20 +        params={params}                                        
+      21 +        facets={facets}                                        
+      22 +        onPrice={onPrice}                                      
+      23 +      />                                                       
+      24        <CheckboxGroup title="Platform" name="platform" values={f
+          acets.platforms} params={params} onToggle={onToggle} />
+      25        <CheckboxGroup title="Type" name="kind" values={facets.ki
+          nds} params={params} onToggle={onToggle} />
+      26        <CheckboxGroup title="Region" name="region" values={facet
+          s.regions} params={params} onToggle={onToggle} />
+     ...
+      85    }
+      86    const [min, setMin] = useState(fromUrl('min_price'))
+      87    const [max, setMax] = useState(fromUrl('max_price'))
+      81 -  const urlMin = params.get('min_price')                       
+      82 -  const urlMax = params.get('max_price')                       
+      83 -  // Keep inputs in sync when the URL changes elsewhere ("Clear
+         - all", back button).                                           
+      84 -  useEffect(() => {                                            
+      85 -    setMin(fromUrl('min_price'))                               
+      86 -    setMax(fromUrl('max_price'))                               
+      87 -    // eslint-disable-next-line react-hooks/exhaustive-deps    
+      88 -  }, [urlMin, urlMax])                                         
+      88 
+      89    const toCents = (euros: string) => {
+      90      const n = Number.parseFloat(euros.replace(',', '.'))
+
+● Now the store page that ties it together:
+
+● Write(frontend/src/pages/StorePage.tsx)
+  ⎿  Wrote 212 lines to frontend/src/pages/StorePage.tsx
+       1 import { keepPreviousData, useQuery } from '@tanstack/react-quer
+         y'
+       2 import { Link, useSearchParams } from 'react-router'
+       3 import { getFacets, getProducts, type Facets } from '../api/cata
+         log'
+       4 import { FilterSidebar } from '../components/FilterSidebar'
+       5 import { formatPrice } from '../components/Price'
+       6 import { ProductCard } from '../components/ProductCard'
+       7 import styles from './StorePage.module.css'
+       8 
+     … +204 lines (ctrl+o to expand)
+
+● Write(frontend/src/pages/StorePage.module.css)
+  ⎿  Wrote 143 lines to frontend/src/pages/StorePage.module.css
+       1 .page {
+       2   padding-block: var(--space-8);
+       3 }
+       4 
+       5 .heading {
+       6   margin-bottom: var(--space-6);
+       7   font-size: var(--text-display);
+       8   line-height: var(--leading-display);
+       9   font-weight: var(--weight-bold);
+      10 }
+     … +133 lines (ctrl+o to expand)
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/frontend/src && python3 - <<'EOF'
+      p='styles/tokens.css'…)
+  ⎿  npm notice run eneba-frontend@0.0.0 npx
+     npm notice run 'tsc' -b
+     npm notice run eneba-frontend@0.0.0 lint
+     … +18 lines (ctrl+o to expand)
+  ⎿  Updated frontend/src/styles/tokens.css +7
+       95    --nav-height: 50px;
+       96    --sidebar-width: 220px;
+       97    --card-width: 224px;
+       98 +  /* Grid cards shrink to this before the grid drops a column:
+          + 4 columns                                                    
+       99 +     beside the sidebar on desktop, 2 on phones. */           
+      100 +  --card-min-width: 170px;                                    
+      101    --search-height: 56px;
+      102    --search-max-width: 550px;
+      103    --icon-size: 24px;
+     ...
+      120    --shadow-none: none;
+      121    --shadow-popover: 0 8px 24px rgba(17, 4, 48, 0.55);
+      122 
+      123 +  /* ---------- Opacity ---------- */                         
+      124 +  --opacity-disabled: 0.4;                                    
+      125 +  --opacity-stale: 0.6;   /* previous results while new ones l
+          +oad */                                                        
+      126 +                                                              
+      127    /* ---------- Motion ---------- */
+      128    --transition-fast: 120ms ease-out;
+      129 
+  ⎿  Updated frontend/src/main.tsx +2
+       5  import { Layout } from './components/Layout'
+       6  import { NotFoundPage } from './pages/NotFoundPage'
+       7  import { StatusPage } from './pages/StatusPage'
+       8 +import { StorePage } from './pages/StorePage'                  
+       9  import './styles/global.css'
+      10 
+      11  const queryClient = new QueryClient({
+     ...
+      20      element: <Layout />,
+      21      children: [
+      22        { path: '/', element: <StatusPage /> },
+      23 +      { path: '/store', element: <StorePage /> },              
+      24        { path: '*', element: <NotFoundPage /> },
+      25      ],
+      26    },
+
+● The build passes, but oxlint flagged three issues: a helper exported beside a
+  component in Price.tsx, an effect syncing SearchBox text from the URL, and an
+  effect resetting its highlight. I'm moving the helper to src/lib/format.ts,
+  keying SearchBox by the URL query in Layout, and resetting the highlight in
+  onChange. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview/frontend/src && mkdir -p lib && cat
+      > lib/format.ts <<'EOF'
+      // Prices arrive as integer cents (EUR) from the API and are o…)
+  ⎿  Updated frontend/src/components/Price.tsx +1 -7
+       1 -// Prices arrive as integer cents (EUR) from the API and are on
+         -ly formatted                                                   
+       2 -// here. Eneba writes the currency after the number: "71.55 €".
+       3 -const formatter = new Intl.NumberFormat('en-IE', { minimumFract
+         -ionDigits: 2, maximumFractionDigits: 2 })                      
+       1 +import { formatPrice } from '../lib/format'                    
+       2 
+       5 -export function formatPrice(cents: number): string {           
+       6 -  return `${formatter.format(cents / 100)} €`                  
+       7 -}                                                              
+       8 -                                                               
+       3  type Props = { cents: number; className?: string }
+       4 
+       5  export function Price({ cents, className }: Props) {
+  ⎿  Created frontend/src/lib/format.ts +7
+      1 +// Prices arrive as integer cents (EUR) from the API and are onl
+        +y formatted                                                     
+      2 +// on the client. Eneba writes the currency after the number: "7
+        +1.55 €".                                                        
+      3 +const formatter = new Intl.NumberFormat('en-IE', { minimumFracti
+        +onDigits: 2, maximumFractionDigits: 2 })                        
+      4 +                                                                
+      5 +export function formatPrice(cents: number): string {            
+      6 +  return `${formatter.format(cents / 100)} €`                   
+      7 +}                                                               
+  ⎿  Updated frontend/src/pages/StorePage.tsx +1 -1
+      2  import { Link, useSearchParams } from 'react-router'
+      3  import { getFacets, getProducts, type Facets } from '../api/cata
+         log'
+      4  import { FilterSidebar } from '../components/FilterSidebar'
+      5 -import { formatPrice } from '../components/Price'               
+      5  import { ProductCard } from '../components/ProductCard'
+      6 +import { formatPrice } from '../lib/format'                     
+      7  import styles from './StorePage.module.css'
+      8 
+      9  /**
+  ⎿  Updated frontend/src/components/SearchBox.tsx +5 -10
+      1  import { keepPreviousData, useQuery } from '@tanstack/react-quer
+         y'
+      2  import { useEffect, useId, useRef, useState } from 'react'
+      3 -import { useNavigate, useSearchParams } from 'react-router'     
+      3 +import { useNavigate } from 'react-router'                      
+      4  import { getSuggestions, type ProductItem } from '../api/catalog
+         '
+      5  import { Price } from './Price'
+      6  import styles from './SearchBox.module.css'
+     ...
+      26   * - ↑/↓ move through suggestions, Enter opens the highlighted
+          product or
+      27   *   runs a full search, Esc closes the list.
+      28   */
+      29 -export function SearchBox() {                                  
+      29 +export function SearchBox({ initialQuery }: { initialQuery: str
+         +ing }) {                                                       
+      30    const navigate = useNavigate()
+      31 -  const [params] = useSearchParams()                           
+      31    const listId = useId()
+      32    const inputRef = useRef<HTMLInputElement>(null)
+      33 
+      35 -  // On /store?q=…, start from the URL's query so the box shows
+         - what was searched.                                            
+      36 -  const urlQuery = params.get('q') ?? ''                       
+      37 -  const [text, setText] = useState(urlQuery)                   
+      34 +  const [text, setText] = useState(initialQuery)               
+      35    const [open, setOpen] = useState(false)
+      36    const [active, setActive] = useState(-1) // highlighted sugge
+          stion, -1 = none
+      40 -  useEffect(() => setText(urlQuery), [urlQuery])               
+      37 
+      38    const q = useDebounced(text.trim(), DEBOUNCE_MS)
+      39    const suggestions = useQuery({
+     ...
+      47    const items = q === '' ? [] : (suggestions.data?.items ?? [])
+      48    const showList = open && items.length > 0
+      49 
+      54 -  // A new list means the old highlight index points at a diffe
+         -rent product.                                                  
+      55 -  useEffect(() => setActive(-1), [suggestions.data])           
+      56 -                                                               
+      50    function close() {
+      51      setOpen(false)
+      52      setActive(-1)
+     ...
+      108          onChange={(e) => {
+      109            setText(e.target.value)
+      110            setOpen(true)
+      111 +          // New text means a new list; the old index would po
+          +int at a different product.                                   
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated frontend/src/components/Layout.tsx +8 -2
+       1 -import { Link, Outlet } from 'react-router'                    
+       1 +import { Link, Outlet, useSearchParams } from 'react-router'   
+       2  import styles from './Layout.module.css'
+       3  import { SearchBox } from './SearchBox'
+       4 
+       5  // App shell: two-bar header like Eneba (top bar + nav bar), th
+          en the page.
+       6  // The search box lives here so it is available on every page.
+       7  export function Layout() {
+       8 +  const [params] = useSearchParams()                           
+       9 +  const q = params.get('q') ?? ''                              
+      10 +                                                               
+      11    return (
+      12      <>
+      13        <header className={styles.header}>
+     ...
+      17              keymarket
+      18            </Link>
+      19 
+      17 -          <SearchBox />                                        
+      20 +          {/* On /store?q=… the box shows what was searched. Ke
+         +yed by q so                                                    
+      21 +              navigating to another search (back button, "did y
+         +ou mean")                                                      
+      22 +              resets the box instead of syncing state in an eff
+         +ect. */}                                                       
+      23 +          <SearchBox key={q} initialQuery={q} />               
+      24 
+      25            <nav className={styles.account} aria-label="Account">
+      26              <span className={styles.locale}>English | EUR</span
+          >
+
+● Typecheck and lint are both clean. Now I'll run the real app and check it end
+  to end through the Vite proxy:
+
+  Ran 3 shell commands (ctrl+o to expand)
+● Every API call returned 404 even though the page itself loads. That suggests
+  an old API process is still holding port 8080. Checking:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Background command "Run the Vite dev server in the background" failed with
+  exit code 2
+
+● Background command "Run the Go API in the background" failed with exit code 2
+
+● Ports 8080 and 5173 are already taken by servers from 23:11, likely your own
+  make api and make web, so I'm leaving them alone and testing the new API on
+  port 8081 instead. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Background command "Run the new API on port 8081" failed with exit code 2
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● The Makefile loads backend/.env, and its PORT=8080 overrides the environment
+  variable I set. A command-line make variable takes precedence, so I'll pass it
+  that way:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● All endpoints check out on the dev database, with one weak spot: "gta 5" also
+  pulls in Forza Horizon 5 as a low-ranked fuzzy match, which I'll note rather
+  than tune now. Stopping the test server next. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Background command "Run the new API on port 8081 via make variable" completed
+  (exit code 0)
+
+● Three decisions from today differ from ARCHITECTURE.md: normalization moved
+  into SQL, the index check now needs 100k rows, and the suggest handler lives
+  in catalog. I'm updating that doc next. · summary
+
+● Bash(cd ~/Documents/GitHub/eneba-interview && python3 - <<'EOF'
+      p='docs/ARCHITECTURE.md'…)
+  ⎿  60:│       ├── catalog/                product list, filters, sort, fa
+     cets
+     202:- `catalog/search_test.go`: 27 table-driven queries (typos, partia
+     … +28 lines (ctrl+o to expand)
+  ⎿  Updated docs/ARCHITECTURE.md +38 -18
+      114  - Best sellers have no table of their own. They're aggregated
+           from `order_items` over the last N days, falling back to `prod
+           ucts.seed_popularity` so the demo isn't empty.
+      115 
+      116  ### Search
+      117 -- `search_queries(id, q, result_count, created_at)`: logs zero
+          --result queries (cuttable).                                   
+      117 +- `products.search_name`, `products.search_doc`: generated, no
+          +rmalized columns; GIN trigram index on `search_doc` (see §5). 
+      118 +- `search_queries(id, q, normalized, result_count, created_at)
+          +`: logs zero-result queries (cuttable).                       
+      119 
+      120  ---
+      121 
+     ...
+      125  |---|---|---|
+      126  | Auth | `POST /auth/register`, `POST /auth/login`, `POST /aut
+           h/logout`, `GET /auth/me` | sets / clears the session cookie |
+      127  | Home | `GET /home` | `{blocks: [{id, type, title, status, da
+           ta}]}` |
+      127 -| Catalog | `GET /products?q=&platform=&region=&kind=&min_pric
+          -e=&max_price=&sort=&page=&limit=` | `sort`: relevance, price_a
+          -sc, price_desc, newest, bestselling. Price filters use the low
+          -est in-stock offer. |                                         
+      128 -| | `GET /facets` | platforms, regions, kinds, price range (th
+          -e filter UI is backend-driven too) |                          
+      128 +| Catalog | `GET /products?q=&platform=&region=&kind=&min_pric
+          +e=&max_price=&sort=&page=&limit=` | `sort`: relevance (default
+          + with `q`), bestselling (default without), price_asc, price_de
+          +sc, newest. Multi-value filters repeat the key (`platform=stea
+          +m&platform=xbox`). Prices in cents; price filters use the lowe
+          +st in-stock offer, so sold-out products drop out. `limit` ≤ 48
+          +, `page` ≤ 500. Invalid values → 400 `invalid_param`. |       
+      129 +| | `GET /facets` | platforms, regions, kinds (with product co
+          +unts), sort options, price range. The filter UI and sort dropd
+          +own are backend-driven too. Counts are catalog-wide, not per c
+          +urrent filter. |                                              
+      130  | Product | `GET /products/{slug}` | details + offers + `editi
+           ons` (same `game_group`, other platform/region) |
+      131  | | `GET /products/{slug}/offers?sort=price\|rating\|sales&in_
+           stock=1` | |
+      132  | | `GET /offers/{id}/price-history` | |
+     ...
+      160 
+      161  ## 5. Search (deep)
+      162 
+      162 -**Matching** uses Postgres `pg_trgm` + `unaccent`, with a GIN 
+          -trigram index on the normalized `title + aliases`. A product m
+          -atches if **any** of these holds:                             
+      163 -- **prefix**: `"eld"` → Elden Ring                            
+      164 -- **substring** (`ILIKE '%q%'`): partial names                
+      165 -- **word similarity** (`q <% text`, threshold ≈ 0.3): typos su
+          -ch as `"eldn rign"`, `"cyberpnk"`                             
+      166 -- **alias**: `"gta"`, `"cod"`, `"rdr2"` via `products.search_a
+          -liases`                                                       
+      163 +**Normalization** is one Postgres function, `search_normalize`
+          + (migration 00006). It lowercases, strips accents (`unaccent`)
+          +, drops apostrophes (`baldur's` → `baldurs`, matching our slug
+          +s), turns other punctuation into spaces, and converts roman nu
+          +merals ii–ix to digits (`gta v` → `gta 5`; `i` and `x` are ski
+          +pped because in titles they are usually a word or a letter, e.
+          +g. "Xbox Series X|S").                                        
+      164 +- The same function builds the stored, generated columns **and
+          +** normalizes the query, so the two sides can never drift apar
+          +t. (The original plan was normalization in Go; doing it in SQL
+          + removed the duplicate.)                                      
+      165 +- Go only trims the query and caps it at 100 characters.      
+      166 +- The output only contains `[a-z0-9 ]`, so it can go inside a 
+          +`LIKE` pattern without escaping.                              
+      167 
+      168 -**Ranking** is one documented score expression: exact > prefix
+          - > substring > similarity score, with `seed_popularity` / sale
+          -s as the tie-breaker.                                         
+      168 +**Stored columns** on `products` (generated, so they can't go 
+          +stale):                                                       
+      169 +- `search_name`: the game's name without platform/region (`eld
+          +en ring`), from `game_group`. Used for exact matches and "did 
+          +you mean".                                                    
+      170 +- `search_doc`: SKU title + aliases (`elden ring pc steam key 
+          +global er`). Everything we match against, so `elden ring xbox`
+          + narrows to the Xbox SKU.                                     
+      171 +- One GIN trigram index on `search_doc` serves both matching r
+          +ules.                                                         
+      172 
+      170 -**Query normalization** (in Go, before SQL): lowercase, strip 
+          -punctuation, collapse whitespace, roman ↔ arabic numerals (`"g
+          -ta 5"` ↔ `"gta v"`).                                          
+      173 +**Matching:** a product matches if `search_doc LIKE '%q%'` (pr
+          +efixes, partial names, aliases) **or** `q <% search_doc` (pg_t
+          +rgm word similarity ≥ 0.3, for typos such as `eldn rign`, `cyb
+          +erpnk`).                                                      
+     … +42 lines (ctrl+o to expand)
+
+● The tail cut off the first lines of that output, so I'll check the catalog
+  result explicitly:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Day 2 (catalog and search) is built. The backend tests pass, go vet, gofmt and
+  the frontend typecheck/lint/build are clean, and I checked every endpoint by
+  hand against your dev database. I haven't committed anything, and I haven't
+  looked at the UI in a browser yet.
+
+  To try it, restart your make api terminal. The API running on :8080 is an
+  older build without the new endpoints, so /store will show nothing until you
+  do. Your Vite server has already picked up the frontend changes.
+
+  Backend
+
+  - Migration 00006_search.sql: one SQL function, search_normalize, handles
+    lowercasing, accents, apostrophes, punctuation, and turning roman numerals
+    into digits ("gta v" → "gta 5"). The same function builds two stored columns
+    on products and normalizes the user's query, so the stored text and the
+    query can't be normalized differently. A trigram index on the searchable
+    column serves both matching rules. Zero-result searches are logged to a new
+    search_queries table.
+  - internal/search: matching is "contains the text" or "close enough to it"
+    (typos). Ranking is exact name or alias, then word prefix, then substring,
+    then typo-only, with similarity breaking ties inside each level. It also
+    provides "did you mean".
+  - internal/catalog: one query builder for GET /products (filters, sort,
+    paging) and GET /search/suggest, so the header dropdown and the store
+    results always agree. GET /facets returns the filter options, sort options
+    and price range, so none of that is hardcoded in the frontend.
+  - Tests:
+    - 27 search queries covering typos, aliases, numerals, apostrophes and
+      accents, each checking the top result.
+    - Filters, sorting, paging, validation (400s) and facet counts, all through
+      the real handlers against Postgres.
+    - The normalizer, tested by running it in the database.
+    - A check that the search index is actually used.
+
+  Frontend
+
+  - Header search box with autocomplete: 200 ms debounce, stale requests
+    cancelled, arrow keys / Enter / Esc, and the typed text highlighted in
+    results.
+  - /store: product cards, a filter sidebar built from /facets, filter chips
+    with "Clear all", sort, paging, and "did you mean". All store state is in
+    the URL.
+
+  Three things I measured that changed the plan
+
+  1. The index check needs about 100k rows, not 5k. Below roughly 50k products
+     Postgres picks a full table scan, which really is cheaper at that size. The
+     test now inserts 100k rows inside a transaction it rolls back. That makes
+     the catalog tests take about 25 s; go test -short skips it.
+  2. "Did you mean" rarely fires. Typo matching already catches most mistakes,
+     so it only appears for heavy ones like "hllw knght". I kept its cut-off
+     strict because "fortnite", which we don't sell, would otherwise suggest
+     Forza Horizon.
+  3. Short queries with numbers match loosely. "gta 5" also returns Forza
+     Horizon 5, ranked below the real results. I documented it rather than
+     tuning it.
+
+  ARCHITECTURE.md is updated with these, and with the decision to normalize in
+  SQL rather than Go.
+
+  Other notes
+
+  - The prompt you pasted described the day-1 scaffold that already exists. It
+    also asked for golang-migrate and service/repository layers, which
+    contradict ARCHITECTURE.md (goose, one package per domain with thin
+    handlers), so I followed the plan's day 2 instead.
+  - Chat logs: CLAUDE.md and my memory now point to docs/ai-log/.
+    ~/Documents/[rompts/ still exists on disk with the same two files; I left it
+    for you to delete.
+
+  Do you want this committed? I'd split it into three commits: search migration,
+  catalog/search backend, and store/search UI.
+
+✻ Cogitated for 18m 45s · done Thursday 11:51 PM
+
+❯ commit it                                                                     
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The chat logs contain no keys, tokens, connection strings or email addresses.
+  I'm committing in four focused pieces:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I committed day 2 to main as four commits, and nothing is left uncommitted:
+
+  ┌─────────┬────────────────────────────────────────────────────────────────┐
+  │ Commit  │                          What's in it                          │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ fcea092 │ Search migration: the normalizer function, the search columns  │
+  │         │ and index, and the zero-result log table                       │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ 4bbae78 │ Backend: store and autocomplete endpoints, filters, tests,     │
+  │         │ router wiring, ARCHITECTURE.md update                          │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ c1c841b │ Frontend: header search box, /store page, product card, filter │
+  │         │  sidebar, new tokens                                           │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ e11c346 │ Chat logs moved to docs/ai-log/, and CLAUDE.md updated to      │
+  │         │ match                                                          │
+  └─────────┴────────────────────────────────────────────────────────────────┘
+
+  Before committing the chat logs I searched them for API keys, tokens, database
+  connection strings and email addresses, and found none.
+
+  I haven't pushed yet. Do you want me to push to origin main?
+
+✻ Worked for 21s · done Thursday 11:53 PM
+
+※ recap: You're building the Eneba-style marketplace, and day 2 (store page and typo-tolerant search) is done and committed locally as four commits. Next, tell me whether to push them to GitHub, and restart your `make api` to see the store. (turn off recaps in /config)
+
+❯ push it                                                                       
+
+  Pushed to main (ctrl+o to expand)
+
+● The four day-2 commits are now on GitHub at
+  https://github.com/Syferis-rm/eneba-interview, and your local main matches
+  origin/main.
+
+  If Render is already set to auto-deploy from this repo, it will redeploy and
+  apply the new search migration as the API starts up.
+
+✻ Cogitated for 12s · done Thursday 11:56 PM
+
+※ recap: You're building the Eneba-style marketplace, and day 2 (store page and typo-tolerant search) is committed and pushed to GitHub. Next, restart your `make api` so the store loads, then start day 3: the product page with seller offers.

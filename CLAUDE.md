@@ -42,6 +42,7 @@ docs/                     ARCHITECTURE.md, DESIGN.md, api.md
 ```bash
 cp backend/.env.example backend/.env   # once; the Makefile loads it
 make db                      # local Postgres on :5432 (docker compose)
+make db-down                 # stop local Postgres (data is kept in the docker volume)
 make migrate                 # apply goose migrations (the API also does this on boot)
 make seed                    # load demo data (make reseed = wipe + reload)
 make api                     # Go API on :8080
@@ -79,4 +80,5 @@ Never commit `.env` files or real keys. Keep `.env.example` up to date.
 - Every digital-key status change must be conditional (`WHERE status = …`) and checked for rows affected.
 - Never log digital-key codes, passwords, session tokens or Stripe secrets.
 - The author must be able to explain every line. Prefer the simpler solution, and point out anything non-obvious when proposing it.
+- The local database is started with `make db` and stopped with `make db-down`. Don't start or stop it without being asked; if it's down, say so and wait.
 - Agent chat exports (`/export`) are saved to `docs/ai-log/` in the repo. The full chat history is a required deliverable, so they are committed. Check them for secrets before committing.
