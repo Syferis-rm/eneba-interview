@@ -1,0 +1,22 @@
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# Go
+backend/bin/
+*.test
+coverage.out
+
+# Node / Vite
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Vercel
+.vercel

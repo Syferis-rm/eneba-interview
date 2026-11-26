@@ -1,0 +1,270 @@
+# Architecture: Eneba-style marketplace
+
+Eneba Intern Assignment 2027. Stack: React + TypeScript (Vite), Go REST API, PostgreSQL, Stripe (test mode).
+Hosting: Vercel (frontend), Render (Go API), Neon (Postgres).
+
+---
+
+## Scope decisions
+
+The brief says *"a few features done extensively beat many fitting minimal requirements."* So I picked two areas to go deep on. Everything else is built to be correct but kept simple.
+
+### Deep
+| Area | Why |
+|---|---|
+| **Search** | It's an entry point to every purchase (see the brief's flow diagram) and has to work from anywhere in the app. Typo and partial-name tolerance is a real ranking problem, solved inside Postgres and measurable with test cases. |
+| **Product page with multi-seller offers** | This is what makes a *marketplace* different from a plain shop: one product, many sellers competing on price, rating and stock. The data model (products vs offers vs keys) and the queries behind it are the core of the app. |
+
+### Simple but correct
+| Area | What "simple" means here |
+|---|---|
+| Homepage | Fully backend-driven block registry. No caching layer or admin UI; the layout changes by editing `home_blocks` rows. |
+| Checkout | Stripe Checkout + webhook. Key reservation is still lock-safe (no key is ever sold twice). No background sweeper, no recovery for payments that arrive late. |
+| Auth | Email + password with bcrypt, server-side sessions in an httpOnly cookie. No OAuth, email verification or password reset. |
+| Catalog filters | Plain SQL filters/sort driven by URL state. |
+| Styling | Design tokens + faithful core components (header, product card, offer row, buttons). Not pixel-perfect on every page. |
+
+### Out of scope
+Seller dashboard (sellers, offers and keys are seeded), reviews, wishlist, i18n, multi-currency (EUR only), OAuth, password reset.
+
+### Cut order if time runs short
+1. Search analytics (`search_queries`)
+2. Price-history sparkline
+3. Guest cart merge (cart then requires sign-in)
+4. "Other editions" switcher
+5. Stripe → simulated `PaymentProvider` behind the same interface (the brief allows simulated payment)
+
+**Never cut:** public deployment, chat-log export, key-reservation correctness, header search, auth guard on checkout and orders.
+
+---
+
+## 1. Monorepo structure
+
+```
+eneba-marketplace/
+├── frontend/                 Vite + React + TS
+│   ├── src/api/              typed fetch client + response types, one file per domain
+│   ├── src/blocks/           homepage block components + BlockRenderer (type → component)
+│   ├── src/components/       Header (global SearchBox), ProductCard, OfferRow, Price, Button…
+│   ├── src/pages/            Home, Store, Product, Cart, CheckoutSuccess/Cancel, Orders, OrderDetail, Login, Register
+│   ├── src/auth/             AuthContext, RequireAuth route guard
+│   ├── src/styles/tokens.css Eneba design tokens (colors, type scale, spacing, radii)
+│   └── vercel.json           rewrite /api/* → Render API (same-origin cookies)
+├── backend/
+│   ├── cmd/api/              main: config, DB pool, router
+│   ├── cmd/seed/             deterministic demo data
+│   ├── migrations/           goose SQL migrations
+│   └── internal/
+│       ├── config/ db/ httpx/      env config, pgx pool, router + middleware + JSON errors
+│       ├── auth/                   register/login/logout, sessions, RequireAuth
+│       ├── catalog/                product list, filters, sort, facets
+│       ├── search/                 query normalization, trigram search, suggestions
+│       ├── product/                product detail, offers, editions, price history
+│       ├── cart/  checkout/  orders/
+│       └── home/                   registry.go, handler.go, providers/{banner,bestsellers,deals,collection}
+├── docs/                     ARCHITECTURE.md, api.md
+├── docker-compose.yml        local Postgres 17
+└── Makefile
+```
+
+**Libraries**
+- Go: `chi` (router), `pgx/v5` with hand-written SQL (no ORM, so every query can be explained), `goose` (migrations), `stripe-go`, `x/crypto/bcrypt`.
+- Frontend: `react-router`, `@tanstack/react-query`, CSS Modules + tokens.
+
+---
+
+## 2. Data model
+
+### Catalog
+- `platforms(id, slug, name, icon_url)`: Steam, Xbox, PSN, Nintendo, EA App, …
+- `regions(id, slug, name)`: Global, Europe, North America, …
+- `products(id, slug, title, description, cover_url, kind, platform_id, region_id, msrp_cents, game_group, search_aliases text[], seed_popularity, release_date, created_at)`
+  - One product is one sellable SKU (game + platform + region), as on Eneba: *"Elden Ring Steam Key GLOBAL"*.
+  - `game_group` links SKUs of the same game ("other editions").
+  - `kind`: game | dlc | gift_card | subscription.
+- `sellers(id, name, rating numeric(2,1), sales_count, joined_at)`
+- `offers(id, product_id, seller_id, price_cents, currency, is_active, created_at, UNIQUE(product_id, seller_id))`
+- `offer_price_history(offer_id, price_cents, recorded_at)`: feeds the product-page sparkline.
+- `digital_keys(id, offer_id, code UNIQUE, status, order_id NULL, reserved_until NULL, sold_at)`
+  - `status`: available | reserved | sold. Index `(offer_id, status)`.
+  - `CHECK ((status = 'available') = (order_id IS NULL))`: a key belongs to at most one order, enforced by the schema.
+  - **Stock is derived** (count of available keys), never stored as a counter that could drift.
+
+### Why offers are a separate table from products
+A **product** is *what* is sold. Its title, cover, platform, region and description are stored once.
+An **offer** is *who* sells it, at what price, with what stock. One product has many offers.
+
+Putting price on `products` would mean one product row per seller. Search would then return five copies of the same game, and there would be no single product page to compare sellers on. Cart items and digital keys reference `offer_id`, because a buyer buys from a specific seller.
+
+### Users & commerce
+- `users(id uuid, email citext UNIQUE, password_hash, display_name, created_at)`
+- `sessions(token_hash PK, user_id, expires_at, created_at)`
+- `carts(id, user_id UNIQUE)`, `cart_items(cart_id, offer_id, quantity, PK(cart_id, offer_id))`
+- `orders(id uuid, user_id, status, total_cents, currency, stripe_session_id UNIQUE, created_at, paid_at)`
+  - `status`: pending | fulfilled | expired | failed
+- `order_items(id, order_id, offer_id, product_title, seller_name, unit_price_cents, quantity)`: a snapshot, so later price or title edits don't rewrite order history.
+- `stripe_events(event_id PK, type, received_at)`: webhook dedupe.
+
+### Homepage
+- `home_blocks(id, position, type, title, enabled, config jsonb)`: layout only, e.g. `{"collection": "top-rpg", "limit": 12}`.
+- Provider-owned tables:
+  - `banners(id, title, subtitle, image_url, cta_label, cta_href, starts_at, ends_at, priority)`
+  - `deals(id, offer_id, badge, starts_at, ends_at)`
+  - `collections(slug, name)`, `collection_items(collection_slug, product_id, position)`
+- Best sellers have no table of their own. They're aggregated from `order_items` over the last N days, falling back to `products.seed_popularity` so the demo isn't empty.
+
+### Search
+- `search_queries(id, q, result_count, created_at)`: logs zero-result queries (cuttable).
+
+---
+
+## 3. REST endpoints (`/api/v1`, JSON)
+
+| Area | Endpoint | Notes |
+|---|---|---|
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | sets / clears the session cookie |
+| Home | `GET /home` | `{blocks: [{id, type, title, status, data}]}` |
+| Catalog | `GET /products?q=&platform=&region=&kind=&min_price=&max_price=&sort=&page=&limit=` | `sort`: relevance, price_asc, price_desc, newest, bestselling. Price filters use the lowest in-stock offer. |
+| | `GET /facets` | platforms, regions, kinds, price range (the filter UI is backend-driven too) |
+| Product | `GET /products/{slug}` | details + offers + `editions` (same `game_group`, other platform/region) |
+| | `GET /products/{slug}/offers?sort=price\|rating\|sales&in_stock=1` | |
+| | `GET /offers/{id}/price-history` | |
+| Search | `GET /search/suggest?q=` | top 6 hits for header autocomplete |
+| Cart (auth) | `GET /cart`, `PUT /cart/items/{offerId}`, `DELETE /cart/items/{offerId}`, `POST /cart/merge` | |
+| Checkout (auth) | `POST /checkout` | returns `{checkout_url}` |
+| Webhook | `POST /webhooks/stripe` | signature-verified; called directly on Render |
+| Orders (auth) | `GET /orders`, `GET /orders/{id}` | keys only for the owner, only when fulfilled |
+| Ops | `GET /healthz` | |
+
+---
+
+## 4. Backend-driven homepage (simple)
+
+**Backend**
+- Go interface: `type Provider interface { Type() string; Fetch(ctx context.Context, cfg json.RawMessage) (any, error) }`.
+- One package per block type (`banner`, `bestsellers`, `deals`, `collection`), each owning its own tables and migrations. Providers don't import each other. That's the "own service / own database" boundary inside a monolith, and any provider could later be moved behind an HTTP client without changing the handler or the frontend.
+- `GET /home`:
+  1. Reads enabled `home_blocks` ordered by `position`.
+  2. Fetches every block concurrently (errgroup), each with its own timeout.
+  3. A failed or slow block is returned with `status: "error"` and no data. The rest of the page still renders.
+  4. Unknown block types are skipped and logged.
+- Payloads are render-ready: titles, links, images, prices and discount badges all come from the API.
+
+**Frontend**
+- `BlockRenderer` maps `type` → component: `hero_banner`, `product_rail`, `deal_grid`, `collection_tiles`.
+- Unknown types and error blocks render nothing.
+- There are **no** product IDs, titles, ordering, URLs or copy in the frontend. Changing the homepage means changing rows in `home_blocks`; no frontend deploy is needed.
+
+---
+
+## 5. Search (deep)
+
+**Matching** uses Postgres `pg_trgm` + `unaccent`, with a GIN trigram index on the normalized `title + aliases`. A product matches if **any** of these holds:
+- **prefix**: `"eld"` → Elden Ring
+- **substring** (`ILIKE '%q%'`): partial names
+- **word similarity** (`q <% text`, threshold ≈ 0.3): typos such as `"eldn rign"`, `"cyberpnk"`
+- **alias**: `"gta"`, `"cod"`, `"rdr2"` via `products.search_aliases`
+
+**Ranking** is one documented score expression: exact > prefix > substring > similarity score, with `seed_popularity` / sales as the tie-breaker.
+
+**Query normalization** (in Go, before SQL): lowercase, strip punctuation, collapse whitespace, roman ↔ arabic numerals (`"gta 5"` ↔ `"gta v"`).
+
+**One SQL builder for both endpoints.** `/search/suggest` (6 hits: title, cover, lowest price) and `/products?q=` (relevance sort combined with filters) use the same query builder, so the dropdown and the store results can't disagree.
+
+**Zero results** show "Did you mean …?" using the closest title by `similarity()`, and the query is logged to `search_queries`.
+
+**Frontend**
+- `SearchBox` in the global header, available on every page.
+- 200 ms debounce; `AbortController` cancels stale requests.
+- Keyboard navigation (↑ ↓ Enter Esc) and a highlighted matched substring.
+- Enter goes to `/store?q=…`. All store state (q, filters, sort, page) lives in the URL, so results are shareable and survive a refresh.
+
+**Tests**
+- A table-driven Go test of ~25 queries (typos, partials, aliases, numerals, accents, empty and garbage input) asserting the expected top result.
+- An `EXPLAIN` check that the GIN index is used with ~5k seeded products.
+
+---
+
+## 6. Product page with multi-seller offers (deep)
+
+- **Header:** cover, title, platform and region badges, a region-activation note, the lowest price, and "You save X%" vs MSRP.
+- **Editions switcher:** other platform/region SKUs from the same `game_group`, as on Eneba.
+- **Offers table:**
+  - Each row: seller name, rating, sales count, stock, price, and "Add to cart" for *that* offer.
+  - Sort by price / rating / sales, with an in-stock toggle. Sort state lives in the URL.
+  - The best price is highlighted and becomes the primary call-to-action. Out-of-stock offers are shown disabled at the bottom.
+- **Price sparkline:** lowest offer price over time, from `offer_price_history` (cuttable).
+- **Correctness:**
+  - Stock is computed from available keys in the same query as the offers.
+  - The cart stores `offer_id`. Prices are re-read on the server at checkout. If an offer's price changed since it was added, the cart shows the change.
+- **Tests:** handler tests for offer sorting, stock counts, inactive offers hidden, and 404 on an unknown slug.
+
+---
+
+## 7. Checkout & digital keys (simple but correct)
+
+**`POST /checkout`** runs in one database transaction:
+1. Load the cart. Re-validate that offers are active and use **server-side prices**.
+2. For each item, reserve keys:
+   ```sql
+   SELECT id FROM digital_keys
+   WHERE offer_id = $1 AND status = 'available'
+   ORDER BY id LIMIT $2
+   FOR UPDATE SKIP LOCKED
+   ```
+   then `UPDATE … SET status='reserved', order_id=$order, reserved_until=now()+30m WHERE id = ANY($ids) AND status='available'`. If too few keys come back, return **409** naming the short items.
+3. Insert the `pending` order and its snapshot `order_items`.
+4. Create the Stripe Checkout Session with the idempotency key = order id and `expires_at` = reservation end. Return the URL.
+
+**`POST /webhooks/stripe`**
+- Verify the signature, then `INSERT INTO stripe_events … ON CONFLICT DO NOTHING`. If the event was already seen, return 200 and stop.
+- `checkout.session.completed` (one transaction):
+  - `UPDATE orders … WHERE id=$1 AND status='pending'`
+  - keys `reserved → sold` `WHERE order_id=$1 AND status='reserved'`
+  - order → `fulfilled`
+- `checkout.session.expired`: release the keys, and set the order to `expired`.
+
+**How a key is never sold twice**
+1. **Row locks:** `FOR UPDATE SKIP LOCKED` means two concurrent checkouts can never select the same key. The second one skips to the next free key instead of waiting.
+2. **Conditional transitions:** every status change checks the state it expects (`WHERE status = …`) and verifies how many rows changed.
+3. **Schema:** a single `order_id` column plus the CHECK constraint means a key structurally can't belong to two orders. `code` is UNIQUE.
+4. **Idempotent webhooks:** the `stripe_events` primary key + `WHERE status='pending'` make retried or duplicate events no-ops.
+5. **Aligned expiry:** the Stripe session expires at the same moment as the reservation, so nobody can pay for released keys.
+6. **Proven by a test:** 50 goroutines race to buy the last 10 keys; exactly 10 must succeed.
+
+**Frontend:** Cart → Checkout (sign-in required) → Stripe-hosted page → `/checkout/success?order=…`. The success page polls the order until it's `fulfilled`, because the webhook can lag the redirect. Then it shows the keys with Reveal and Copy buttons. Order history lives at `/orders`.
+
+---
+
+## 8. Authentication (simple but secure)
+
+- Email + password, hashed with **bcrypt** (cost 12). Errors are generic ("invalid email or password"). Login has a small per-IP rate limit.
+- **Server-side sessions:** a 32-byte random token in an `HttpOnly; Secure; SameSite=Lax` cookie. Only its SHA-256 hash is stored in `sessions`, with an expiry. Logout deletes the row, so revocation is instant.
+- **Same-origin:** Vercel rewrites `/api/*` to Render, so there's no CORS setup and no third-party-cookie problem.
+- **CSRF:** `SameSite=Lax` blocks cross-site POSTs, and the API only accepts `application/json` bodies.
+- **Why not JWT:** revocation, refresh tokens and localStorage XSS exposure add moving parts with no benefit at this scale.
+- `RequireAuth` middleware on the backend; route guard on the frontend redirects to `/login?next=…`.
+
+---
+
+## 9. Seven-day schedule
+
+| Day | Work |
+|---|---|
+| 1 | Repo skeleton, docker-compose Postgres, migrations, seed. Deploy a hello-world through Vercel → Render → Neon to remove deploy risk early. |
+| 2 | Catalog + **search** (deep) |
+| 3 | **Product page + offers** (deep) |
+| 4 | Homepage blocks + auth |
+| 5 | Cart + checkout + keys |
+| 6 | Eneba styling pass, responsive layout, empty and error states |
+| 7 | Hardening, README / docs, final chat-log export (kept in `~/Documents/[rompts/`) |
+
+---
+
+## Verification checklist
+
+- `make dev` starts everything locally; `make test` passes.
+- Search: `"eldn"`, `"cyberpnk"`, `"gta 5"` return the expected product first.
+- Product page: offers sort correctly; the editions switcher navigates between platform/region SKUs.
+- A Stripe test card (`4242 4242 4242 4242`) buys a key end-to-end on the deployed URL, and the key appears in order history.
+- Editing `home_blocks` (order or enabled flag) changes the homepage with no frontend deploy.

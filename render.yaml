@@ -1,0 +1,25 @@
+# Render Blueprint for the Go API (free tier).
+# Render dashboard → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: eneba-interview-api # becomes https://eneba-interview-api.onrender.com (if the name is free)
+    runtime: go
+    plan: free
+    region: frankfurt # same area as the Neon database (eu-central-1) for low latency
+    rootDir: backend
+    buildCommand: go build -o bin/api ./cmd/api
+    startCommand: ./bin/api # migrates the database on boot, then serves
+    healthCheckPath: /api/v1/healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # paste the Neon connection string in the dashboard
+      - key: FRONTEND_URL
+        sync: false # the Vercel URL, e.g. https://eneba-interview.vercel.app
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

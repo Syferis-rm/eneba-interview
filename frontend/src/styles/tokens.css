@@ -1,0 +1,120 @@
+/*
+ * Eneba-style design tokens. See docs/DESIGN.md for where each value came
+ * from (measured from screenshots vs estimated) and how components use them.
+ *
+ * Rule: components use these variables only. No raw hex or px values for
+ * colours, type, spacing or radius anywhere else.
+ *
+ * Font: Montserrat (closest free Google Font to Eneba's geometric sans).
+ * Loaded in index.html:
+ *   https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap
+ */
+
+:root {
+  /* ---------- Colour: backgrounds & surfaces (darker = more nested) ---------- */
+  --color-bg: #4618ac;              /* page */
+  --color-surface: #351183;         /* header/nav bars, panels */
+  --color-surface-sunken: #2f0f73;  /* card inside a panel (cart row, offer row) */
+  /* Product-card info area. Visually matches the measured sunken colour in
+     the store screenshot, so we reuse it instead of inventing a new shade. */
+  --color-surface-deep: var(--color-surface-sunken);
+  --color-surface-raised: #5224c0;  /* filter sidebar groups (ESTIMATE, re-check) */
+  --color-input-bg: #2a0e69;        /* inputs, selects, chips */
+  --color-overlay-strip: rgba(20, 6, 50, 0.75); /* platform strip on card covers */
+
+  /* ---------- Colour: accents ---------- */
+  --color-cta: #f0a613;             /* primary action (checkout, add to cart) */
+  --color-cta-hover: #f5b83a;
+  --color-yellow: #f7d019;          /* links, checked checkbox, highlights */
+  --color-yellow-bright: #ffdd00;   /* marketing CTA in hero banners */
+  --color-on-yellow: #1d1402;       /* text on yellow/amber: warm near-black (measured) */
+  --color-teal: #23c299;            /* success, active step, region OK */
+  --color-cashback: #83e717;        /* savings / cashback text, discount badge */
+  --color-badge-cashback-bg: #3ddbb0;
+  --color-danger: #e0638d;          /* warnings, region not activatable */
+  --color-promo-bg: #6b0d1f;
+  --color-promo-border: #e3263b;
+
+  /* ---------- Colour: text ---------- */
+  --color-text: #f6f5fa;
+  --color-text-secondary: #dad3e8;
+  --color-text-muted: #998abb;
+  --color-text-disabled: #5d419c;
+
+  /* ---------- Colour: borders & lines ---------- */
+  --color-border-input: #220b53;
+  --color-border-strong: #dcd8e6;
+  --color-border-card: rgba(255, 255, 255, 0.22);
+  --color-border-card-hover: rgba(255, 255, 255, 0.5);
+  /* Dividers inside panels are a 1px line in the PAGE colour, so they read as
+     a cut through the panel rather than a drawn line (measured). */
+  --color-divider: var(--color-bg);
+  --color-step-idle: #8670b5;
+
+  /* ---------- Typography ---------- */
+  --font-sans: "Montserrat", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  /* size / line-height pairs */
+  --text-display: 30px;   --leading-display: 38px;
+  --text-h2: 28px;        --leading-h2: 36px;
+  --text-h3: 18px;        --leading-h3: 24px;
+  --text-h4: 16px;        --leading-h4: 22px;  /* filter group titles */
+  --text-price-lg: 30px;  --leading-price-lg: 36px;  /* order total (measured) */
+  --text-price: 22px;     --leading-price: 28px;    /* card price (ESTIMATE) */
+  --text-price-sm: 14px;  --leading-price-sm: 20px; /* cart-row price, bold (measured) */
+  --text-search: 18px;    --leading-search: 24px;
+  --text-nav: 16px;       --leading-nav: 24px;
+  --text-button: 14px;    --leading-button: 20px;   /* semibold (measured) */
+  --text-body: 14px;      --leading-body: 20px;
+  --text-small: 12px;     --leading-small: 16px;
+  --text-micro: 11px;     --leading-micro: 14px;
+
+  /* ---------- Spacing (4px base) ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;   /* the workhorse: panel padding, grid gap */
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ---------- Layout ---------- */
+  --container-max: 1200px;
+  --container-narrow: 1010px;   /* cart / checkout */
+  --header-height: 92px;
+  --nav-height: 50px;
+  --sidebar-width: 220px;
+  --card-width: 224px;
+  --search-height: 56px;
+  --input-height: 40px;
+  --button-height: 44px;
+
+  /* ---------- Radius (Eneba is square by default) ---------- */
+  --radius-none: 0;
+  --radius-sm: 2px;    /* checkboxes */
+  --radius-md: 4px;    /* badges, promo pill */
+  --radius-pill: 999px; /* chips, step dots */
+
+  /* ---------- Elevation (flat UI; only floating layers get a shadow) ---------- */
+  --shadow-none: none;
+  --shadow-popover: 0 8px 24px rgba(17, 4, 48, 0.55);
+
+  /* ---------- Motion ---------- */
+  --transition-fast: 120ms ease-out;
+
+  /* ---------- Z-index ---------- */
+  --z-header: 100;
+  --z-popover: 200;
+  --z-modal: 300;
+
+  color-scheme: dark; /* native scrollbars/inputs render dark */
+}

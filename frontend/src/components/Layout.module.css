@@ -1,0 +1,113 @@
+.header {
+  background: var(--color-bg);
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: var(--header-height);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-h2);
+  font-weight: var(--weight-extrabold);
+  letter-spacing: -0.02em;
+}
+
+.logoMark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--color-yellow);
+  color: var(--color-on-yellow);
+  font-size: var(--text-h3);
+}
+
+/* Eneba's search: transparent, square, thin light border. */
+.search {
+  position: relative;
+  flex: 1;
+  max-width: 550px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: var(--space-4);
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translateY(-50%);
+  color: var(--color-text);
+}
+
+.searchInput {
+  width: 100%;
+  height: var(--search-height);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) * 2 + 24px);
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-none);
+  font-size: var(--text-search);
+  font-weight: var(--weight-semibold);
+}
+
+.searchInput::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  font-size: var(--text-body);
+  white-space: nowrap;
+}
+
+.locale {
+  margin-right: var(--space-4);
+}
+
+.navBar {
+  background: var(--color-surface);
+}
+
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  height: var(--nav-height);
+  font-size: var(--text-nav);
+}
+
+.navLinks a:hover,
+.account a:hover {
+  color: var(--color-yellow);
+}
+
+/* Phone: stack search under the logo, hide secondary bits. */
+@media (max-width: 760px) {
+  .topBar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-3);
+    gap: var(--space-3);
+  }
+  .search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .locale {
+    display: none;
+  }
+  .navLinks {
+    overflow-x: auto;
+  }
+}

@@ -1,0 +1,40 @@
+.page {
+  padding-top: var(--space-10);
+  padding-bottom: var(--space-10);
+}
+
+.title {
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  font-weight: var(--weight-bold);
+  margin-bottom: var(--space-6);
+}
+
+.panel {
+  max-width: 420px;
+  background: var(--color-surface);
+  padding: var(--space-5);
+  display: grid;
+  /* 1px gaps in the page colour = Eneba's panel dividers (DESIGN.md). */
+  gap: 1px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-sunken);
+  font-weight: var(--weight-semibold);
+}
+
+.ok {
+  color: var(--color-teal);
+}
+
+.down {
+  color: var(--color-danger);
+}
+
+.loading {
+  color: var(--color-text-muted);
+}
