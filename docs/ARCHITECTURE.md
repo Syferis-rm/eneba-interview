@@ -114,7 +114,8 @@ Putting price on `products` would mean one product row per seller. Search would 
 - Best sellers have no table of their own. They're aggregated from `order_items` over the last N days, falling back to `products.seed_popularity` so the demo isn't empty.
 
 ### Search
-- `search_queries(id, q, result_count, created_at)`: logs zero-result queries (cuttable).
+- `products.search_name`, `products.search_doc`: generated, normalized columns; GIN trigram index on `search_doc` (see §5).
+- `search_queries(id, q, normalized, result_count, created_at)`: logs zero-result queries (cuttable).
 
 ---
 
@@ -124,8 +125,8 @@ Putting price on `products` would mean one product row per seller. Search would 
 |---|---|---|
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | sets / clears the session cookie |
 | Home | `GET /home` | `{blocks: [{id, type, title, status, data}]}` |
-| Catalog | `GET /products?q=&platform=&region=&kind=&min_price=&max_price=&sort=&page=&limit=` | `sort`: relevance, price_asc, price_desc, newest, bestselling. Price filters use the lowest in-stock offer. |
-| | `GET /facets` | platforms, regions, kinds, price range (the filter UI is backend-driven too) |
+| Catalog | `GET /products?q=&platform=&region=&kind=&min_price=&max_price=&sort=&page=&limit=` | `sort`: relevance (default with `q`), bestselling (default without), price_asc, price_desc, newest. Multi-value filters repeat the key (`platform=steam&platform=xbox`). Prices in cents; price filters use the lowest in-stock offer, so sold-out products drop out. `limit` ≤ 48, `page` ≤ 500. Invalid values → 400 `invalid_param`. |
+| | `GET /facets` | platforms, regions, kinds (with product counts), sort options, price range. The filter UI and sort dropdown are backend-driven too. Counts are catalog-wide, not per current filter. |
 | Product | `GET /products/{slug}` | details + offers + `editions` (same `game_group`, other platform/region) |
 | | `GET /products/{slug}/offers?sort=price\|rating\|sales&in_stock=1` | |
 | | `GET /offers/{id}/price-history` | |
@@ -159,29 +160,48 @@ Putting price on `products` would mean one product row per seller. Search would 
 
 ## 5. Search (deep)
 
-**Matching** uses Postgres `pg_trgm` + `unaccent`, with a GIN trigram index on the normalized `title + aliases`. A product matches if **any** of these holds:
-- **prefix**: `"eld"` → Elden Ring
-- **substring** (`ILIKE '%q%'`): partial names
-- **word similarity** (`q <% text`, threshold ≈ 0.3): typos such as `"eldn rign"`, `"cyberpnk"`
-- **alias**: `"gta"`, `"cod"`, `"rdr2"` via `products.search_aliases`
+**Normalization** is one Postgres function, `search_normalize` (migration 00006). It lowercases, strips accents (`unaccent`), drops apostrophes (`baldur's` → `baldurs`, matching our slugs), turns other punctuation into spaces, and converts roman numerals ii–ix to digits (`gta v` → `gta 5`; `i` and `x` are skipped because in titles they are usually a word or a letter, e.g. "Xbox Series X|S").
+- The same function builds the stored, generated columns **and** normalizes the query, so the two sides can never drift apart. (The original plan was normalization in Go; doing it in SQL removed the duplicate.)
+- Go only trims the query and caps it at 100 characters.
+- The output only contains `[a-z0-9 ]`, so it can go inside a `LIKE` pattern without escaping.
 
-**Ranking** is one documented score expression: exact > prefix > substring > similarity score, with `seed_popularity` / sales as the tie-breaker.
+**Stored columns** on `products` (generated, so they can't go stale):
+- `search_name`: the game's name without platform/region (`elden ring`), from `game_group`. Used for exact matches and "did you mean".
+- `search_doc`: SKU title + aliases (`elden ring pc steam key global er`). Everything we match against, so `elden ring xbox` narrows to the Xbox SKU.
+- One GIN trigram index on `search_doc` serves both matching rules.
 
-**Query normalization** (in Go, before SQL): lowercase, strip punctuation, collapse whitespace, roman ↔ arabic numerals (`"gta 5"` ↔ `"gta v"`).
+**Matching:** a product matches if `search_doc LIKE '%q%'` (prefixes, partial names, aliases) **or** `q <% search_doc` (pg_trgm word similarity ≥ 0.3, for typos such as `eldn rign`, `cyberpnk`).
+- The threshold is set with `set_config(..., true)` (= `SET LOCAL`) inside a read-only transaction. It has to be the `<%` operator rather than `word_similarity() > 0.3`, because only the operator can use the index, and `SET LOCAL` keeps the setting from leaking to other requests on the pooled connection.
 
-**One SQL builder for both endpoints.** `/search/suggest` (6 hits: title, cover, lowest price) and `/products?q=` (relevance sort combined with filters) use the same query builder, so the dropdown and the store results can't disagree.
+**Ranking** is one score expression: a tier (integer part) plus word similarity (fractional part, 0–1).
+| Tier | Rule |
+|---|---|
+| 3 | exact: the game name or an alias equals the query |
+| 2 | some word starts with the query |
+| 1 | substring anywhere |
+| 0 | fuzzy only |
 
-**Zero results** show "Did you mean …?" using the closest title by `similarity()`, and the query is logged to `search_queries`.
+Tiers come first, so a typo-level match can never beat a product whose name was typed exactly. Ties: units sold in the last 30 days, then `seed_popularity`, then `id` (so paging is stable).
+
+**One query for both endpoints.** `catalog.List` builds the SQL. `/products?q=` (store, with filters) and `/search/suggest` (6 hits for the header) both call it, so the dropdown and the store can't disagree; a test checks this. The suggest handler therefore lives in `catalog`; `search` only provides SQL fragments, "did you mean" and logging (`catalog` imports `search`, never the reverse).
+
+**Zero results**
+- "Did you mean" returns the closest `search_name` by `similarity()` ≥ 0.15, only when a text search found nothing. It is skipped when the closest name equals the query (the filters excluded it, not a typo).
+- In practice it rarely fires: fuzzy matching already catches most typos. It's for heavier ones like `hllw knght`. Known limit: trigram similarity is spelling-based, so `hedis 2` suggests "helldivers 2", not "hades 2".
+- Zero-result full searches (not autocomplete keystrokes) are logged to `search_queries`.
+
+**Known weakness:** short queries with a number match loosely. `gta 5` also returns *Forza Horizon 5* as a tier-0 fuzzy hit (shared " 5" trigrams). It ranks below the real hits, so it's tolerated rather than tuned.
 
 **Frontend**
-- `SearchBox` in the global header, available on every page.
-- 200 ms debounce; `AbortController` cancels stale requests.
-- Keyboard navigation (↑ ↓ Enter Esc) and a highlighted matched substring.
-- Enter goes to `/store?q=…`. All store state (q, filters, sort, page) lives in the URL, so results are shareable and survive a refresh.
+- `SearchBox` in the global header (ARIA combobox), available on every page.
+- 200 ms debounce. Stale requests are cancelled through React Query's `AbortSignal` when the query key changes.
+- Keyboard navigation (↑ ↓ Enter Esc). The typed substring is highlighted; typo matches show no highlight, because those letters aren't in the title.
+- Enter goes to `/store?q=…`. All store state (q, filters, sort, page) lives in the URL, and the store's URL query string is passed to `/products` unchanged.
 
 **Tests**
-- A table-driven Go test of ~25 queries (typos, partials, aliases, numerals, accents, empty and garbage input) asserting the expected top result.
-- An `EXPLAIN` check that the GIN index is used with ~5k seeded products.
+- `catalog/search_test.go`: 27 table-driven queries (typos, partials, aliases, numerals, apostrophes, accents, gift cards) asserting the top result; zero-result, gibberish and "did you mean" cases; suggest and store return the same order.
+- `search/search_test.go`: `search_normalize` cases run in the real database.
+- `EXPLAIN` check that the trigram index is used. It needs **~100k** products (inserted in a rolled-back transaction): below ~50k Postgres correctly prefers a sequential scan, which is cheaper on a table that small. The original plan said ~5k; measuring showed that was wrong. Skipped with `go test -short`.
 
 ---
 
@@ -257,7 +277,7 @@ Putting price on `products` would mean one product row per seller. Search would 
 | 4 | Homepage blocks + auth |
 | 5 | Cart + checkout + keys |
 | 6 | Eneba styling pass, responsive layout, empty and error states |
-| 7 | Hardening, README / docs, final chat-log export (kept in `~/Documents/[rompts/`) |
+| 7 | Hardening, README / docs, final chat-log export (kept in `docs/ai-log/`) |
 
 ---
 

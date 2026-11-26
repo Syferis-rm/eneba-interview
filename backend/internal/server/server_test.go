@@ -22,6 +22,10 @@ func TestRouter(t *testing.T) {
 		wantStatus int
 	}{
 		{"/api/v1/healthz", http.StatusOK},
+		{"/api/v1/products", http.StatusOK},
+		{"/api/v1/facets", http.StatusOK},
+		{"/api/v1/search/suggest?q=elden", http.StatusOK},
+		{"/api/v1/products?sort=nope", http.StatusBadRequest},
 		{"/api/v1/does-not-exist", http.StatusNotFound},
 		{"/healthz", http.StatusNotFound}, // only mounted under /api/v1
 	}

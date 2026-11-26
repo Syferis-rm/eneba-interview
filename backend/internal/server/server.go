@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Syferis-rm/eneba-interview/backend/internal/catalog"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/health"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/httpx"
 )
@@ -33,6 +34,10 @@ func New(deps Deps) http.Handler {
 	r.Route("/api/v1", func(r chi.Router) {
 		r.NotFound(httpx.NotFound)
 		r.Get("/healthz", health.Handler(deps.DB))
+
+		r.Get("/products", catalog.ListHandler(deps.DB))
+		r.Get("/facets", catalog.FacetsHandler(deps.DB))
+		r.Get("/search/suggest", catalog.SuggestHandler(deps.DB))
 	})
 
 	return r
