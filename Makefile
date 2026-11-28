@@ -2,10 +2,14 @@
 -include backend/.env
 export
 
-.PHONY: help db db-down migrate seed reseed api web test vet build
+.PHONY: help dev db db-down migrate seed reseed api web test vet build
 
 help: ## list targets
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+# -j2 runs both in parallel in one terminal; Ctrl+C stops both.
+dev: db ## start Postgres, then the API and the frontend together
+	$(MAKE) -j2 api web
 
 db: ## start local Postgres (docker) and wait until it's ready
 	docker compose up -d --wait db

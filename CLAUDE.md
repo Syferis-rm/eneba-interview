@@ -46,6 +46,7 @@ make db                      # local Postgres on :5432 (docker compose)
 make db-down                 # stop local Postgres (data is kept in the docker volume)
 make migrate                 # apply goose migrations (the API also does this on boot)
 make seed                    # load demo data (make reseed = wipe + reload)
+make dev                     # db + API + frontend together (Ctrl+C stops both)
 make api                     # Go API on :8080
 make web                     # Vite on :5173 (proxies /api to :8080)
 make test                    # Go tests, run with -p 1 against eneba_test (needs `make db`)
