@@ -94,3 +94,8 @@
   color: var(--color-yellow);
   font-weight: var(--weight-semibold);
 }
+
+.titleSkeleton {
+  width: 50%;
+  height: var(--leading-h2);
+}

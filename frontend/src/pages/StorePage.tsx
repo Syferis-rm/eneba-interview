@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getFacets, getProducts, type Facets } from '../api/catalog'
 import { FilterSidebar } from '../components/FilterSidebar'
+import { ErrorState, LoadingState } from '../components/PageState'
+import { CardSkeleton } from '../components/Skeleton'
 import { ProductCard } from '../components/ProductCard'
 import { formatPrice } from '../lib/format'
 import styles from './StorePage.module.css'
@@ -113,10 +115,17 @@ export function StorePage() {
             )}
           </div>
 
-          {products.isError && (
-            <p className={styles.message}>
-              Couldn’t load products. <button onClick={() => products.refetch()}>Try again</button>
-            </p>
+          {products.isError && <ErrorState title="Couldn’t load products" onRetry={() => products.refetch()} />}
+
+          {/* First load only; later filter changes keep the old grid, dimmed. */}
+          {products.isPending && (
+            <LoadingState label="products">
+              <div className={styles.grid}>
+                {Array.from({ length: 8 }, (_, i) => (
+                  <CardSkeleton key={i} />
+                ))}
+              </div>
+            </LoadingState>
           )}
 
           {data && data.total === 0 && (

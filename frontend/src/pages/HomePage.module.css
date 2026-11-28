@@ -6,10 +6,21 @@
   padding-block: var(--space-10);
 }
 
-.retry {
-  border: none;
-  background: none;
-  color: var(--color-yellow);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
+.heroSkeleton {
+  height: var(--hero-height);
+}
+
+/* Same geometry as a real rail: fixed-width cards in one row. */
+.railSkeleton {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--card-width);
+  gap: var(--space-5);
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .heroSkeleton {
+    height: var(--hero-height-mobile);
+  }
 }

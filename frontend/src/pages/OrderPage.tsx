@@ -4,7 +4,9 @@ import { ApiError } from '../api/client'
 import { getOrder, type OrderStatus } from '../api/orders'
 import { CART } from '../cart/useCart'
 import { KeyCode } from '../components/KeyCode'
+import { ErrorState, LoadingState } from '../components/PageState'
 import { Price } from '../components/Price'
+import { RowSkeleton, Skeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/format'
 import styles from './OrderPage.module.css'
 
@@ -46,18 +48,32 @@ export function OrderPage() {
     gcTime: 0,
   })
 
-  if (order.isPending) return <div className={`container ${styles.page}`}>Loading…</div>
+  if (order.isPending) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <LoadingState label="your order">
+          <Skeleton className={styles.titleSkeleton} />
+          <RowSkeleton />
+        </LoadingState>
+      </div>
+    )
+  }
   if (order.isError) {
     const notFound = order.error instanceof ApiError && order.error.status === 404
     return (
       <div className={`container ${styles.page}`}>
-        <h1 className={styles.title}>{notFound ? 'Order not found' : 'Couldn’t load this order'}</h1>
-        <Link to="/orders" className={styles.link}>
-          My orders
-        </Link>
+        <ErrorState
+          title={notFound ? 'Order not found' : 'Couldn’t load this order'}
+          onRetry={notFound ? undefined : () => order.refetch()}
+        >
+          <Link to="/orders" className={styles.link}>
+            My orders
+          </Link>
+        </ErrorState>
       </div>
     )
   }
+
 
   const o = order.data
   const heading = HEADINGS[o.status]

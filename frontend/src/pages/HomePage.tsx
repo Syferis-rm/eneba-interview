@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { getHome } from '../api/home'
 import { BlockRenderer } from '../blocks/BlockRenderer'
+import { ErrorState, LoadingState } from '../components/PageState'
+import { CardSkeleton, Skeleton } from '../components/Skeleton'
 import styles from './HomePage.module.css'
 
 // The whole homepage is GET /home rendered in order. Changing what appears
@@ -8,14 +10,25 @@ import styles from './HomePage.module.css'
 export function HomePage() {
   const home = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) })
 
-  if (home.isPending) return <div className={`container ${styles.message}`}>Loading…</div>
+  if (home.isPending) {
+    // Shaped like the usual layout: a banner, then a row of cards.
+    return (
+      <div className={`container ${styles.message}`}>
+        <LoadingState label="the homepage">
+          <Skeleton className={styles.heroSkeleton} />
+          <div className={styles.railSkeleton}>
+            {Array.from({ length: 5 }, (_, i) => (
+              <CardSkeleton key={i} />
+            ))}
+          </div>
+        </LoadingState>
+      </div>
+    )
+  }
   if (home.isError) {
     return (
       <div className={`container ${styles.message}`}>
-        Couldn’t load the homepage.{' '}
-        <button className={styles.retry} onClick={() => home.refetch()}>
-          Try again
-        </button>
+        <ErrorState title="Couldn’t load the homepage" onRetry={() => home.refetch()} />
       </div>
     )
   }

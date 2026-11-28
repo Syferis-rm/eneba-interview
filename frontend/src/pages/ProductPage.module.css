@@ -124,6 +124,24 @@
   cursor: not-allowed;
 }
 
+/* Loading placeholders, sized like the content they stand in for. */
+.coverSkeleton {
+  aspect-ratio: 3 / 4;
+}
+
+.titleSkeleton {
+  width: 70%;
+  height: var(--leading-display);
+}
+
+.chartSkeleton {
+  height: calc(var(--chart-height) * 2);
+}
+
+.buyBoxSkeleton {
+  height: calc(var(--button-height) * 5);
+}
+
 .addError {
   color: var(--color-danger);
   font-size: var(--text-small);
@@ -226,19 +244,7 @@
   color: var(--color-text-secondary);
 }
 
-.message {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-8) var(--space-5);
-  background: var(--color-surface);
-}
 
-.messageTitle {
-  font-size: var(--text-h2);
-  line-height: var(--leading-h2);
-}
 
 /* Tablet: buy box moves under the details. */
 @media (max-width: 1000px) {

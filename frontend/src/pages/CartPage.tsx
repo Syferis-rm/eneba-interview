@@ -4,7 +4,9 @@ import { MAX_QUANTITY, type CartItem } from '../api/cart'
 import { ApiError } from '../api/client'
 import { shortagesOf, startCheckout } from '../api/orders'
 import { useCart } from '../cart/useCart'
+import { ErrorState, LoadingState } from '../components/PageState'
 import { Price } from '../components/Price'
+import { RowSkeleton } from '../components/Skeleton'
 import styles from './CartPage.module.css'
 
 /**
@@ -25,14 +27,22 @@ export function CartPage() {
     onError: () => void cart.refetch(),
   })
 
-  if (cart.isPending) return <div className={`container ${styles.page}`}>Loading…</div>
+  if (cart.isPending) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <h1 className={styles.title}>My cart</h1>
+        <LoadingState label="your cart">
+          <RowSkeleton />
+          <RowSkeleton />
+        </LoadingState>
+      </div>
+    )
+  }
   if (cart.isError) {
     return (
       <div className={`container ${styles.page}`}>
-        <p>Couldn’t load your cart.</p>
-        <button className={styles.link} onClick={() => cart.refetch()}>
-          Try again
-        </button>
+        <h1 className={styles.title}>My cart</h1>
+        <ErrorState title="Couldn’t load your cart" onRetry={() => cart.refetch()} />
       </div>
     )
   }

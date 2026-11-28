@@ -7,8 +7,10 @@ import { useAuth } from '../auth/AuthContext'
 import { useCart } from '../cart/useCart'
 import { EditionSwitcher } from '../components/EditionSwitcher'
 import { OfferRow } from '../components/OfferRow'
+import { ErrorState, LoadingState } from '../components/PageState'
 import { Price } from '../components/Price'
 import { PriceChart } from '../components/PriceChart'
+import { RowSkeleton, Skeleton } from '../components/Skeleton'
 import styles from './ProductPage.module.css'
 
 /**
@@ -84,27 +86,42 @@ export function ProductPage() {
     setParams(next, { replace: true })
   }
 
-  if (product.isPending) return <div className={`container ${styles.page}`}>Loading…</div>
+  if (product.isPending) {
+    return (
+      <div className={`container ${styles.page}`}>
+        <LoadingState label="the product">
+          <div className={styles.hero}>
+            <Skeleton className={styles.coverSkeleton} />
+            <div className={styles.info}>
+              <Skeleton className={styles.titleSkeleton} />
+              <Skeleton className={styles.chartSkeleton} />
+            </div>
+            <Skeleton className={styles.buyBoxSkeleton} />
+          </div>
+          <RowSkeleton />
+          <RowSkeleton />
+        </LoadingState>
+      </div>
+    )
+  }
 
   if (product.isError) {
     const notFound = product.error instanceof ApiError && product.error.status === 404
     return (
       <div className={`container ${styles.page}`}>
-        <div className={styles.message}>
-          <h1 className={styles.messageTitle}>{notFound ? 'Product not found' : 'Couldn’t load this product'}</h1>
-          {notFound ? (
+        {notFound ? (
+          <ErrorState title="Product not found">
             <Link to="/store" className={styles.link}>
               Browse the store
             </Link>
-          ) : (
-            <button className={styles.link} onClick={() => product.refetch()}>
-              Try again
-            </button>
-          )}
-        </div>
+          </ErrorState>
+        ) : (
+          <ErrorState title="Couldn’t load this product" onRetry={() => product.refetch()} />
+        )}
       </div>
     )
   }
+
 
   const p = product.data
   const best = offers.data?.offers.find((o) => o.is_best)
@@ -198,7 +215,13 @@ export function ProductPage() {
           )}
         </div>
 
-        {offers.isError && <p className={styles.muted}>Couldn’t load offers.</p>}
+        {offers.isError && <ErrorState title="Couldn’t load offers" onRetry={() => offers.refetch()} />}
+        {offers.isPending && (
+          <LoadingState label="offers">
+            <RowSkeleton />
+            <RowSkeleton />
+          </LoadingState>
+        )}
         {offers.data && totalOffers === 0 && <p className={styles.muted}>No offers in stock right now.</p>}
         {offers.data && totalOffers > 0 && (
           <ul className={offers.isPlaceholderData ? `${styles.offers} ${styles.stale}` : styles.offers}>

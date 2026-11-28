@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { getOrders, type OrderStatus } from '../api/orders'
+import { ErrorState, LoadingState } from '../components/PageState'
 import { Price } from '../components/Price'
+import { RowSkeleton } from '../components/Skeleton'
 import { formatDateTime } from '../lib/format'
 import styles from './OrdersPage.module.css'
 
@@ -19,8 +21,13 @@ export function OrdersPage() {
   return (
     <div className={`container ${styles.page}`}>
       <h1 className={styles.title}>My orders</h1>
-      {orders.isPending && <p>Loading…</p>}
-      {orders.isError && <p>Couldn’t load your orders.</p>}
+      {orders.isPending && (
+        <LoadingState label="your orders">
+          <RowSkeleton />
+          <RowSkeleton />
+        </LoadingState>
+      )}
+      {orders.isError && <ErrorState title="Couldn’t load your orders" onRetry={() => orders.refetch()} />}
       {orders.data?.length === 0 && (
         <section className={styles.panel}>
           <p>No orders yet.</p>
