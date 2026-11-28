@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getFacets, getProducts, type Facets } from '../api/catalog'
 import { FilterSidebar } from '../components/FilterSidebar'
@@ -15,6 +16,12 @@ import styles from './StorePage.module.css'
  */
 export function StorePage() {
   const [params, setParams] = useSearchParams()
+  // Phones only (the button is hidden on desktop, where filters always show).
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const activeFilters = ['platform', 'region', 'kind', 'min_price', 'max_price'].reduce(
+    (n, key) => n + params.getAll(key).length,
+    0,
+  )
 
   const facets = useQuery({ queryKey: ['facets'], queryFn: ({ signal }) => getFacets(signal) })
   const products = useQuery({
@@ -69,7 +76,17 @@ export function StorePage() {
       <h1 className={styles.heading}>{q ? `Results for “${q}”` : 'Store'}</h1>
 
       <div className={styles.layout}>
-        {facets.data && <FilterSidebar facets={facets.data} params={params} onToggle={toggle} onPrice={setPrice} />}
+        <button
+          type="button"
+          className={styles.filtersToggle}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((o) => !o)}
+        >
+          {filtersOpen ? 'Hide filters' : `Filters${activeFilters ? ` (${activeFilters})` : ''}`}
+        </button>
+        <div className={filtersOpen ? undefined : styles.filtersClosed}>
+          {facets.data && <FilterSidebar facets={facets.data} params={params} onToggle={toggle} onPrice={setPrice} />}
+        </div>
 
         <section className={styles.results} aria-live="polite" aria-busy={products.isFetching}>
           <div className={styles.toolbar}>

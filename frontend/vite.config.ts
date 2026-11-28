@@ -8,8 +8,9 @@ export default defineConfig({
     // In dev, forward /api to the Go API so the browser only ever sees one
     // origin. Production does the same thing with a Vercel rewrite
     // (vercel.json), which is why the app never needs CORS.
+    // API_PROXY lets a second copy run against another API port.
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': process.env.API_PROXY ?? 'http://localhost:8080',
     },
   },
 })

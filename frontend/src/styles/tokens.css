@@ -110,6 +110,7 @@
   --thumb-md-height: 80px;
   --summary-width: 320px;     /* cart total panel */
   --select-width: 72px;       /* quantity picker */
+  --cart-price-width: 88px;   /* cart line total column, so rows align */
   --logo-mark-size: 36px;
   --checkbox-size: 20px;
   --checkbox-border: 1.5px;

@@ -132,10 +132,33 @@
   cursor: not-allowed;
 }
 
+/* The filters toggle only exists on phones. */
+.filtersToggle {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .layout {
     flex-direction: column;
     align-items: stretch;
+  }
+  /* 2 × --card-min-width + the default 20px gap is 360px, 2px more than a
+     390px phone has, which dropped the grid to one giant column. */
+  .grid {
+    gap: var(--space-3);
+  }
+  /* Filters collapse behind a button so results start on the first screen. */
+  .filtersToggle {
+    display: block;
+    height: var(--input-height);
+    border: 1px solid var(--color-border-card);
+    border-radius: var(--radius-none);
+    background: var(--color-surface);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+  .filtersClosed {
+    display: none;
   }
   .sort {
     margin-left: 0;

@@ -16,7 +16,11 @@
   background: var(--color-surface-raised);
 }
 
+/* A <legend> is drawn on the fieldset's top border by default. Floating it
+   turns it into an ordinary child, inside the panel's padding. */
 .title {
+  float: left;
+  width: 100%;
   padding: 0;
   margin-bottom: var(--space-1);
   font-size: var(--text-h4);

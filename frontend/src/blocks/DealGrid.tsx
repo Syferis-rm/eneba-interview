@@ -2,7 +2,9 @@ import type { DealGridData } from '../api/home'
 import { ProductCard } from '../components/ProductCard'
 import styles from './Section.module.css'
 
-// Grid of promoted offers. A deal is one seller's price, so the card shows
+// Row of promoted offers (a scrolling rail like the other sections: the
+// number of live deals changes as they sell out or expire, and a wrapping
+// grid kept leaving one card alone on its last row). A deal is one seller's price, so the card shows
 // that price (offer_count 1 hides the "From" label) and the deal's own
 // discount, both computed by the backend.
 export function DealGrid({ title, data }: { title: string; data: DealGridData }) {
@@ -12,9 +14,9 @@ export function DealGrid({ title, data }: { title: string; data: DealGridData })
       <header className={styles.header}>
         <h2 className={styles.title}>{title}</h2>
       </header>
-      <ul className={styles.grid}>
+      <ul className={styles.rail}>
         {data.deals.map((deal) => (
-          <li key={deal.offer_id} className={styles.deal}>
+          <li key={deal.offer_id} className={`${styles.railItem} ${styles.deal}`}>
             {deal.badge && <span className={styles.badge}>{deal.badge}</span>}
             <ProductCard
               item={{

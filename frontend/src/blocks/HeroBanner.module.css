@@ -13,7 +13,16 @@
   object-fit: cover;
 }
 
-/* Text sits on a gradient so it stays readable on any artwork. */
+/* Text sits on a gradient so it stays readable on any artwork. The
+   gradient spans the whole banner; on the centred .content it started at
+   the container edge and left a seam on wide screens. */
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--color-hero-shade), transparent 70%);
+}
+
 .content {
   position: relative;
   display: flex;
@@ -23,7 +32,7 @@
   gap: var(--space-3);
   height: 100%;
   padding-block: var(--space-10);
-  background: linear-gradient(90deg, var(--color-hero-shade), transparent 70%);
+  z-index: 1; /* above the gradient */
 }
 
 .title {
