@@ -29,6 +29,7 @@ frontend/src/blocks/      homepage block components + BlockRenderer
 frontend/src/components/  shared UI (Header/SearchBox, ProductCard, OfferRow, …)
 frontend/src/pages/       route-level pages
 frontend/src/auth/        AuthContext + RequireAuth
+frontend/src/cart/        useCart (the one cart cache, shared by header, product page and cart page)
 frontend/src/styles/      tokens.css (all colors, type, spacing, radii)
 backend/cmd/api/          API entrypoint
 backend/cmd/seed/         demo data seeder
@@ -51,7 +52,7 @@ make test                    # Go tests, run with -p 1 against eneba_test (needs
 make vet                     # go vet + gofmt check
 stripe listen --forward-to localhost:8080/api/v1/webhooks/stripe   # local webhooks
 ```
-Required env vars (backend): `DATABASE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_URL`. (No session secret: tokens are random and stored hashed, nothing is signed.)
+Required env vars (backend): `DATABASE_URL`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_URL`. Locally the Stripe keys may be empty (checkout then answers 503); in production the API refuses to start without them. (No session secret: tokens are random and stored hashed, nothing is signed.)
 Never commit `.env` files or real keys. Keep `.env.example` up to date.
 
 ## Code style

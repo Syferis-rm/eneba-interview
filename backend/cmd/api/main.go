@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Syferis-rm/eneba-interview/backend/internal/checkout"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/config"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/db"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/server"
@@ -44,9 +45,25 @@ func run() error {
 	}
 	slog.Info("database migrated")
 
+	deps := server.Deps{
+		DB:                  pool,
+		SecureCookies:       cfg.IsProduction(),
+		StripeWebhookSecret: cfg.StripeWebhookSecret,
+		FrontendURL:         cfg.FrontendURL,
+	}
+	if cfg.StripeSecretKey != "" {
+		deps.Payments = checkout.NewStripe(cfg.StripeSecretKey)
+	} else {
+		slog.Warn("STRIPE_SECRET_KEY not set: checkout is disabled")
+	}
+
+	// Gives abandoned reservations' keys back if Stripe's expiry webhook
+	// never arrives. Stops with ctx on shutdown.
+	go checkout.RunSweeper(ctx, pool, time.Minute)
+
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
-		Handler: server.New(server.Deps{DB: pool, SecureCookies: cfg.IsProduction()}),
+		Handler: server.New(deps),
 		// Timeouts so a slow or malicious client can't hold connections forever.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

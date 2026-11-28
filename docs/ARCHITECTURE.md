@@ -19,7 +19,7 @@ The brief says *"a few features done extensively beat many fitting minimal requi
 | Area | What "simple" means here |
 |---|---|
 | Homepage | Fully backend-driven block registry. No caching layer or admin UI; the layout changes by editing `home_blocks` rows. |
-| Checkout | Stripe Checkout + webhook. Key reservation is still lock-safe (no key is ever sold twice). No background sweeper, no recovery for payments that arrive late. |
+| Checkout | Stripe Checkout + webhook. Key reservation is still lock-safe (no key is ever sold twice). A one-minute sweeper returns abandoned reservations; no recovery for payments that arrive after a reservation was released (needs a human refund). |
 | Auth | Email + password with bcrypt, server-side sessions in an httpOnly cookie. No OAuth, email verification or password reset. |
 | Catalog filters | Plain SQL filters/sort driven by URL state. |
 | Styling | Design tokens + faithful core components (header, product card, offer row, buttons). Not pixel-perfect on every page. |
@@ -30,7 +30,7 @@ Seller dashboard (sellers, offers and keys are seeded), reviews, wishlist, i18n,
 ### Cut order if time runs short
 1. Search analytics (`search_queries`)
 2. Price-history sparkline
-3. Guest cart merge (cart then requires sign-in)
+3. ~~Guest cart merge~~ **cut on day 5**: the cart requires sign-in. "Add to cart" while logged out goes to login and back.
 4. "Other editions" switcher
 5. Stripe → simulated `PaymentProvider` behind the same interface (the brief allows simulated payment)
 
@@ -100,7 +100,8 @@ Putting price on `products` would mean one product row per seller. Search would 
 - `users(id uuid, email citext UNIQUE, password_hash, display_name, created_at)`
 - `sessions(token_hash PK, user_id, expires_at, created_at)`
 - `carts(id, user_id UNIQUE)`, `cart_items(cart_id, offer_id, quantity, PK(cart_id, offer_id))`
-- `orders(id uuid, user_id, status, total_cents, currency, stripe_session_id UNIQUE, created_at, paid_at)`
+- `orders(id uuid, user_id, status, total_cents, currency, stripe_session_id UNIQUE, created_at, paid_at, expires_at)`
+  - `expires_at`: when the key reservation ends (migration 7). Partial index on pending orders, for the sweeper.
   - `status`: pending | fulfilled | expired | failed
 - `order_items(id, order_id, offer_id, product_title, seller_name, unit_price_cents, quantity)`: a snapshot, so later price or title edits don't rewrite order history.
 - `stripe_events(event_id PK, type, received_at)`: webhook dedupe.
@@ -131,10 +132,11 @@ Putting price on `products` would mean one product row per seller. Search would 
 | | `GET /products/{slug}/offers?sort=price\|rating\|sales&in_stock=1` | active offers only, live stock, sold-out last, one `is_best`; includes sort options |
 | | `GET /products/{slug}/price-history` | lowest price per day, last 90 days |
 | Search | `GET /search/suggest?q=` | top 6 hits for header autocomplete |
-| Cart (auth) | `GET /cart`, `PUT /cart/items/{offerId}`, `DELETE /cart/items/{offerId}`, `POST /cart/merge` | |
-| Checkout (auth) | `POST /checkout` | returns `{checkout_url}` |
+| Cart (auth) | `GET /cart`, `PUT /cart/items/{offerId}` `{"quantity": n}`, `DELETE /cart/items/{offerId}` | every call returns the whole cart at current prices and stock; PUT sets (not adds) the quantity, 1–10, ≤ stock (409 otherwise) |
+| Checkout (auth) | `POST /checkout` | `{order_id, checkout_url}`; 409 `insufficient_stock` with the short lines; 400 empty cart; 503 if Stripe isn't configured |
+| | `POST /orders/{id}/cancel` | Stripe's cancel page: closes the session, releases the keys; 409 if it was paid meanwhile |
 | Webhook | `POST /webhooks/stripe` | signature-verified; called directly on Render |
-| Orders (auth) | `GET /orders`, `GET /orders/{id}` | keys only for the owner, only when fulfilled |
+| Orders (auth) | `GET /orders`, `GET /orders/{id}` | own orders only (others are 404); keys only when fulfilled; `Cache-Control: no-store` |
 | Ops | `GET /healthz` | |
 
 ---
@@ -237,7 +239,7 @@ Three endpoints in `internal/product`, loaded in parallel by the page, so the of
 
 **Frontend (`/product/:slug`)**
 - Header: cover, title, platform and region badges, activation note, editions switcher (links with `replace`, so flipping editions doesn't fill the back button), and price chart.
-- Buy box: "From" price, struck-through MSRP and saving, the best offer's seller. **Add to cart is disabled until the cart exists (day 5).**
+- Buy box: "From" price, struck-through MSRP and saving, the best offer's seller. Add to cart adds the best offer and opens the cart.
 - Offers table: seller, rating, sales, stock, price, Add to cart per offer. The best offer has a yellow left border and badge; sold-out rows are dimmed. Sort and the in-stock toggle live in the URL (`replace`, so re-sorting adds no history entries).
 - The price chart is a hand-written SVG polyline; one small series doesn't need a chart library.
 
@@ -253,36 +255,65 @@ Three endpoints in `internal/product`, loaded in parallel by the page, so the of
 
 ## 7. Checkout & digital keys (simple but correct)
 
-**`POST /checkout`** runs in one database transaction:
-1. Load the cart. Re-validate that offers are active and use **server-side prices**.
-2. For each item, reserve keys:
-   ```sql
-   SELECT id FROM digital_keys
-   WHERE offer_id = $1 AND status = 'available'
-   ORDER BY id LIMIT $2
-   FOR UPDATE SKIP LOCKED
-   ```
-   then `UPDATE … SET status='reserved', order_id=$order, reserved_until=now()+30m WHERE id = ANY($ids) AND status='available'`. If too few keys come back, return **409** naming the short items.
-3. Insert the `pending` order and its snapshot `order_items`.
-4. Create the Stripe Checkout Session with the idempotency key = order id and `expires_at` = reservation end. Return the URL.
+Packages: `cart` (lines point at an offer, i.e. a chosen seller), `checkout` (every order and key status change), `orders` (read-only history and keys).
+
+**Cart.** Server-side, signed-in only. It never stores what to charge: reads join the offer's current price and live stock, and `price_changed` compares with the price at add time. PUT checks stock as a courtesy ("only 2 left"), but that is not a reservation.
+
+**`POST /checkout`**
+1. Cancel the user's own earlier pending orders (Back from Stripe, then checkout again). Otherwise their own reservation would make the last key look sold out to them.
+2. One transaction:
+   - Lock the user's `carts` row (`FOR UPDATE`), so a double click runs twice in sequence instead of reserving twice.
+   - Re-read the lines with **current prices** and `is_active`.
+   - For each line:
+     ```sql
+     SELECT id FROM digital_keys
+     WHERE offer_id = $1 AND status = 'available'
+     ORDER BY id LIMIT $2
+     FOR UPDATE SKIP LOCKED
+     ```
+   - If any line is short or paused, roll back and return **409** naming each short line. Nothing is reserved; it's all or nothing.
+   - Insert the `pending` order with `expires_at = now() + 40 min`.
+   - `UPDATE … SET status='reserved', order_id, reserved_until WHERE id = ANY($ids) AND status='available'`, and check the row count.
+   - Insert the snapshot `order_items`.
+3. **After commit**, create the Stripe Checkout Session: inline `price_data` from the prices just read, `client_reference_id` = order id, idempotency key = order id, and `expires_at` = reservation end − 5 min. Stripe is called outside the transaction so row locks aren't held during a network call. If Stripe fails, the order becomes `failed` and its keys are released at once.
 
 **`POST /webhooks/stripe`**
-- Verify the signature, then `INSERT INTO stripe_events … ON CONFLICT DO NOTHING`. If the event was already seen, return 200 and stop.
-- `checkout.session.completed` (one transaction):
-  - `UPDATE orders … WHERE id=$1 AND status='pending'`
-  - keys `reserved → sold` `WHERE order_id=$1 AND status='reserved'`
-  - order → `fulfilled`
-- `checkout.session.expired`: release the keys, and set the order to `expired`.
+- Verify the signature over the raw body (stripe-go `webhook`, with the API-version check off because only stable session fields are read).
+- One transaction: `INSERT INTO stripe_events … ON CONFLICT DO NOTHING` (already seen → 200, done), then the work. Recording the event in the *same* transaction matters. If the work fails, the insert rolls back too, we return 500, and Stripe's retry gets a clean attempt. A separate insert would make that retry look like a duplicate, and the order would be lost.
+- `checkout.session.completed` with `payment_status=paid`, or `async_payment_succeeded`:
+  - Lock the order.
+  - Check that it's pending and that the amount and currency match.
+  - Order → `fulfilled`; keys `reserved → sold`, with the count checked (on a mismatch, roll back and let Stripe retry).
+  - Seller `sales_count` += quantity; the bought offers are removed from the cart.
+- `checkout.session.expired` → order `expired`, keys released. `async_payment_failed` → `failed`, keys released.
+- Unknown orders and unrelated event types → 200, so Stripe doesn't retry forever.
+
+**Sweeper.** `checkout.RunSweeper` runs `ReleaseExpired` every minute in the API process. It is one statement: pending orders past `expires_at` become `expired` and their keys go back on sale. This is the fallback when the expiry webhook never arrives (locally without `stripe listen`, or a misconfigured endpoint). Without it, those keys would show as out of stock forever, because nobody could put them in a cart to trigger anything. It's safe because the Stripe session closed 5 minutes before the reservation ended.
 
 **How a key is never sold twice**
-1. **Row locks:** `FOR UPDATE SKIP LOCKED` means two concurrent checkouts can never select the same key. The second one skips to the next free key instead of waiting.
+1. **Row locks:** `FOR UPDATE` on the chosen keys means two checkouts can't hold the same key. `SKIP LOCKED` is for speed, not correctness: a concurrent buyer takes the next free keys instead of queueing behind us. (Checked: with no lock the race test fails, with 7 wins and 43 errors. With plain `FOR UPDATE` it passes, just serialized.)
 2. **Conditional transitions:** every status change checks the state it expects (`WHERE status = …`) and verifies how many rows changed.
 3. **Schema:** a single `order_id` column plus the CHECK constraint means a key structurally can't belong to two orders. `code` is UNIQUE.
-4. **Idempotent webhooks:** the `stripe_events` primary key + `WHERE status='pending'` make retried or duplicate events no-ops.
-5. **Aligned expiry:** the Stripe session expires at the same moment as the reservation, so nobody can pay for released keys.
-6. **Proven by a test:** 50 goroutines race to buy the last 10 keys; exactly 10 must succeed.
+4. **Idempotent webhooks, two layers:** the `stripe_events` primary key, plus `WHERE status='pending'` on the order. Either alone makes a duplicate harmless. (Checked: disabling the dedupe check leaves the tests green, because the status guard catches the duplicate.)
+5. **Expiry order:** the Stripe session closes 5 min *before* the reservation ends (Stripe's minimum session life is 30 min, so 40 − 5 = 35). Nobody can pay for keys that are being released.
+6. **Cancel asks Stripe first:** `POST /orders/{id}/cancel` expires the session. If Stripe says the session is `complete` (paid in another tab), the keys are kept and the API answers 409.
+7. **Proven by a test:** 50 goroutines race to buy the last 10 keys; exactly 10 must succeed, holding 10 distinct keys across 10 orders.
 
-**Frontend:** Cart → Checkout (sign-in required) → Stripe-hosted page → `/checkout/success?order=…`. The success page polls the order until it's `fulfilled`, because the webhook can lag the redirect. Then it shows the keys with Reveal and Copy buttons. Order history lives at `/orders`.
+**Tests** (`cart/cart_test.go`, `checkout/checkout_test.go`, with a fake `Payments` and real signed webhook payloads):
+- the full path: the cart price was changed, and checkout charges the new one;
+- reserved keys don't count as stock; the line items sent to Stripe, the session expiry and the return URLs;
+- the webhook fulfils the order: keys appear, the cart empties, the seller's sales go up once even across duplicate deliveries;
+- 409 is all-or-nothing; paused offers; empty cart; Stripe down releases the keys; 503 when Stripe isn't configured;
+- bad signature; an expired session can't be revived by a late payment; a wrong amount isn't fulfilled; async success and failure;
+- five concurrent duplicate webhooks fulfil once;
+- cancel, including "paid meanwhile", another user's order, and Back → checkout again;
+- the sweeper, and the 50-buyer race.
+
+**Frontend.**
+- Add to cart (product page buy box and offer rows) → `/cart`. If logged out, it goes to login and comes back.
+- The cart shows server totals, flags paused, short and price-changed lines, and the 409 shortage list.
+- Checkout goes to the Stripe-hosted page. `/checkout/success?order=…` redirects to `/orders/:id`, which polls every 2 s while the order is `pending` (the webhook can lag the redirect), then shows the keys behind Reveal and Copy.
+- `/checkout/cancel` calls cancel. Order history is at `/orders`, and every buying route is behind `RequireAuth`.
 
 ---
 

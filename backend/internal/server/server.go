@@ -11,7 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Syferis-rm/eneba-interview/backend/internal/auth"
+	"github.com/Syferis-rm/eneba-interview/backend/internal/cart"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/catalog"
+	"github.com/Syferis-rm/eneba-interview/backend/internal/checkout"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/health"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/home"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/home/providers/banner"
@@ -19,6 +21,7 @@ import (
 	"github.com/Syferis-rm/eneba-interview/backend/internal/home/providers/collection"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/home/providers/deals"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/httpx"
+	"github.com/Syferis-rm/eneba-interview/backend/internal/orders"
 	"github.com/Syferis-rm/eneba-interview/backend/internal/product"
 )
 
@@ -27,6 +30,10 @@ type Deps struct {
 	// SecureCookies marks the session cookie Secure (HTTPS only). True in
 	// production; false locally, where the app runs on http://localhost.
 	SecureCookies bool
+	// Nil when Stripe isn't configured (local dev without keys).
+	Payments            checkout.Payments
+	StripeWebhookSecret string
+	FrontendURL         string
 }
 
 func New(deps Deps) http.Handler {
@@ -48,6 +55,13 @@ func New(deps Deps) http.Handler {
 		// 10 login/register attempts per IP per 15 minutes: plenty for a
 		// person mistyping, far too few for password guessing.
 		Limiter: auth.NewRateLimiter(10, 15*time.Minute),
+	}
+
+	checkoutHandlers := checkout.Handlers{
+		DB:            deps.DB,
+		Payments:      deps.Payments,
+		WebhookSecret: deps.StripeWebhookSecret,
+		FrontendURL:   deps.FrontendURL,
 	}
 
 	r.Route("/api/v1", func(r chi.Router) {
@@ -77,6 +91,23 @@ func New(deps Deps) http.Handler {
 		r.Get("/products/{slug}/price-history", product.HistoryHandler(deps.DB))
 		r.Get("/facets", catalog.FacetsHandler(deps.DB))
 		r.Get("/search/suggest", catalog.SuggestHandler(deps.DB))
+
+		// Everything about buying needs a user. There is no guest cart
+		// (see ARCHITECTURE.md, cut order), so these all sit behind
+		// RequireAuth.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireAuth)
+			r.Get("/cart", cart.GetHandler(deps.DB))
+			r.Put("/cart/items/{offerID}", cart.SetHandler(deps.DB))
+			r.Delete("/cart/items/{offerID}", cart.RemoveHandler(deps.DB))
+			r.Post("/checkout", checkoutHandlers.Start)
+			r.Get("/orders", orders.ListHandler(deps.DB))
+			r.Get("/orders/{id}", orders.GetHandler(deps.DB))
+			r.Post("/orders/{id}/cancel", checkoutHandlers.Cancel)
+		})
+
+		// Called by Stripe's servers, authenticated by its signature.
+		r.Post("/webhooks/stripe", checkoutHandlers.Webhook)
 	})
 
 	return r
