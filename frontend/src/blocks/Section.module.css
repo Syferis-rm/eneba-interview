@@ -13,8 +13,8 @@
 }
 
 .title {
-  font-size: var(--text-h2);
-  line-height: var(--leading-h2);
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
   font-weight: var(--weight-bold);
 }
 

@@ -5,9 +5,8 @@
  * Rule: components use these variables only. No raw hex or px values for
  * colours, type, spacing or radius anywhere else.
  *
- * Font: Montserrat (closest free Google Font to Eneba's geometric sans).
- * Loaded in index.html:
- *   https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap
+ * Font: Metropolis, the typeface eneba.com uses (OFL licence), bundled via
+ * @fontsource/metropolis and imported in main.tsx.
  */
 
 :root {
@@ -15,23 +14,21 @@
   --color-bg: #4618ac;              /* page */
   --color-surface: #351183;         /* header/nav bars, panels */
   --color-surface-sunken: #2f0f73;  /* card inside a panel (cart row, offer row) */
-  /* Product-card info area. Visually matches the measured sunken colour in
-     the store screenshot, so we reuse it instead of inventing a new shade. */
-  --color-surface-deep: var(--color-surface-sunken);
-  --color-surface-raised: #5224c0;  /* filter sidebar groups (ESTIMATE, re-check) */
+  --color-surface-deep: #1f0a4d;    /* product-card info area (measured on eneba.com) */
+  --color-surface-raised: #5825cc;  /* filter sidebar groups (measured on eneba.com) */
   --color-input-bg: #2a0e69;        /* inputs, selects, chips */
-  --color-overlay-strip: rgba(20, 6, 50, 0.75); /* platform strip on card covers */
+  --color-overlay-strip: rgba(0, 0, 0, 0.55);   /* platform strip on card covers (measured) */
   --color-hero-shade: rgba(20, 6, 50, 0.85);    /* gradient behind banner text */
 
   /* ---------- Colour: accents ---------- */
   --color-cta: #f0a613;             /* primary action (checkout, add to cart) */
   --color-cta-hover: #f5b83a;
   --color-yellow: #f7d019;          /* links, checked checkbox, highlights */
-  --color-yellow-bright: #ffdd00;   /* marketing CTA in hero banners */
+  --color-yellow-bright: #fad318;   /* marketing CTA (measured: Eneba's header "Register") */
   --color-on-yellow: #1d1402;       /* text on yellow/amber: warm near-black (measured) */
   --color-teal: #23c299;            /* success, active step, region OK */
   --color-cashback: #83e717;        /* savings / cashback text, discount badge */
-  --color-badge-cashback-bg: #3ddbb0;
+  --color-badge-cashback-bg: #63e3c2; /* measured */
   --color-danger: #e0638d;          /* warnings, region not activatable */
   --color-promo-bg: #6b0d1f;
   --color-promo-border: #e3263b;
@@ -53,7 +50,7 @@
   --color-step-idle: #8670b5;
 
   /* ---------- Typography ---------- */
-  --font-sans: "Montserrat", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Metropolis", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; /* key codes */
 
   --weight-regular: 400;
@@ -71,11 +68,12 @@
   --text-price-lg: 30px;  --leading-price-lg: 36px;  /* order total (measured) */
   --text-price: 22px;     --leading-price: 28px;    /* card price (ESTIMATE) */
   --text-price-sm: 14px;  --leading-price-sm: 20px; /* cart-row price, bold (measured) */
-  --text-search: 18px;    --leading-search: 24px;
+  --text-search: 19px;    --leading-search: 24px;   /* measured */
   --text-nav: 16px;       --leading-nav: 24px;
   --text-button: 14px;    --leading-button: 20px;   /* semibold (measured) */
   --text-body: 14px;      --leading-body: 20px;
   --text-small: 12px;     --leading-small: 16px;
+  --leading-card-title: 18px;                       /* card title, 2 lines (measured) */
   --text-micro: 11px;     --leading-micro: 14px;
 
   /* ---------- Spacing (4px base) ---------- */
@@ -110,6 +108,7 @@
   --thumb-md-height: 80px;
   --summary-width: 320px;     /* cart total panel */
   --select-width: 72px;       /* quantity picker */
+  --skeleton-line: 14px;      /* height of a placeholder text line */
   --cart-price-width: 88px;   /* cart line total column, so rows align */
   --logo-mark-size: 36px;
   --checkbox-size: 20px;
@@ -144,6 +143,7 @@
 
   /* ---------- Motion ---------- */
   --transition-fast: 120ms ease-out;
+  --shimmer-duration: 1.4s;   /* loading placeholders */
 
   /* ---------- Z-index ---------- */
   --z-header: 100;

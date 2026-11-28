@@ -17,6 +17,13 @@ import { ProductPage } from './pages/ProductPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { StatusPage } from './pages/StatusPage'
 import { StorePage } from './pages/StorePage'
+// Eneba's own typeface (measured on eneba.com), bundled with the app
+// instead of fetched from a font CDN. Only the weights tokens.css uses.
+import '@fontsource/metropolis/400.css'
+import '@fontsource/metropolis/500.css'
+import '@fontsource/metropolis/600.css'
+import '@fontsource/metropolis/700.css'
+import '@fontsource/metropolis/800.css'
 import './styles/global.css'
 
 const queryClient = new QueryClient({

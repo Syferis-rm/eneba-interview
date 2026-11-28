@@ -31,16 +31,21 @@ Only the **cart** screenshot was available as a file, so only its values could b
 
 **Measured from screenshot coordinates (±1–2 px):** header heights 92 / 50 px, search 550×56 px, sidebar 220 px, card 224 px with a 20 px gap.
 
-**Guesses (re-check on eneba.com on day 6)**
-- `--color-surface-raised` (filter sidebar groups)
-- `--color-yellow-bright` (hero CTA)
-- `--color-badge-cashback-bg`
+**Measured on eneba.com (day 6).** These were read from the live store and homepage with a headless browser (`getComputedStyle`), so they are exact:
+- font family **Metropolis** (was substituted with Montserrat)
+- `--color-surface-raised` `#5825CC` (filter panels; the guess was `#5224C0`)
+- `--color-surface-deep` `#1F0A4D` (card info area; it had been reusing the sunken colour)
+- `--color-overlay-strip` `rgba(0,0,0,0.55)` (platform strip on covers)
+- `--color-yellow-bright` `#FAD318` (header Register button; the guess was `#FFDD00`)
+- `--color-badge-cashback-bg` `#63E3C2`
+- page title and homepage section titles 30 px / 700; nav links 16 px / 600; search 19 px
+- card: title 12 px / 800 on an 18 px line, region 12 px / 800 teal, "From" 12 px, price 22 px / 800
+- filter group titles 16 px / 800, options 14 px / 600
+
+**Still guesses**
 - promo pill colours
-- `--color-border-card` opacity
-- the platform-strip overlay
-- headline sizes: display 30 px, H2 28 px, nav 16 px, search 18 px, card price 22 px, micro 11 px
-- **font family:** looks like Metropolis, substituted with Montserrat
-- the whole **offer row** (no product-page screenshot; derived from the cart row)
+- `--color-border-card` (Eneba's plain cards seem borderless; the teal border is only on cashback cards, which we don't have)
+- the **offer row** on the product page: the Elden Ring page was sold out when measured, so there was no offer table to compare
 
 **Corrected after re-checking against the screenshot**
 | Token | Was (guess) | Now (measured) |
@@ -49,8 +54,6 @@ Only the **cart** screenshot was available as a file, so only its values could b
 | dividers | invented `#4A2A9E` | 1 px of page colour `#4618AC` |
 | order total | 28 px | 30 px |
 | button text | 15 px | 14 px |
-
-`--color-surface-deep` was an invented `#220A5C`. It now reuses the measured sunken colour.
 
 > **Branding:** we copy the *look* (palette, type, layout), **not** Eneba's logo or trademarks. The app uses its own wordmark.
 
@@ -72,9 +75,9 @@ Only the **cart** screenshot was available as a file, so only its values could b
 | `--color-bg` | `#4618AC` | measured | page background |
 | `--color-surface` | `#351183` | measured | header bar, nav bar, panels (cart, summary, delivery) |
 | `--color-surface-sunken` | `#2F0F73` | measured | item card inside a panel (cart row, offer row) |
-| `--color-surface-deep` | = `--color-surface-sunken` | estimated match | product-card info area under the cover (looks the same as the measured sunken shade, so it reuses it) |
+| `--color-surface-deep` | `#1F0A4D` | measured (eneba.com) | product-card info area under the cover |
 | `--color-input-bg` | `#2A0E69` | measured | text inputs, selects, active chips |
-| `--color-surface-raised` | `#5224C0` | estimated | filter sidebar groups (slightly *lighter* than the page) |
+| `--color-surface-raised` | `#5825CC` | measured (eneba.com) | filter sidebar groups (slightly *lighter* than the page) |
 
 ### Accents
 | Token | Hex | Source | Used for |
@@ -82,11 +85,11 @@ Only the **cart** screenshot was available as a file, so only its values could b
 | `--color-cta` | `#F0A613` | measured | primary checkout button ("Proceed to payment") |
 | `--color-cta-hover` | `#F5B83A` | derived | hover state |
 | `--color-yellow` | `#F7D019` | measured | links, checked checkboxes, highlighted text |
-| `--color-yellow-bright` | `#FFDD00` | estimated | hero/marketing CTA ("Buy now"), cookie "Accept" |
+| `--color-yellow-bright` | `#FAD318` | measured (eneba.com) | hero/marketing CTA ("Buy now"), cookie "Accept" |
 | `--color-on-yellow` | `#1D1402` | measured | text on yellow/amber buttons (warm near-black) |
 | `--color-teal` | `#23C299` | measured | active checkout step, success, "region OK" label |
 | `--color-cashback` | `#83E717` | measured | cashback / savings text ("you get back €7.87") |
-| `--color-badge-cashback-bg` | `#3DDBB0` | estimated | "CASHBACK" badge on card covers |
+| `--color-badge-cashback-bg` | `#63E3C2` | measured (eneba.com) | "CASHBACK" badge on card covers |
 | `--color-danger` | `#E0638D` | measured* | region warnings, "not activatable" region label |
 | `--color-promo-bg` / `--color-promo-border` | `#6B0D1F` / `#E3263B` | estimated | special promo pill in the nav ("BLACK FRIDAY") |
 
@@ -111,9 +114,8 @@ Only the **cart** screenshot was available as a file, so only its values could b
 
 ## 3. Typography
 
-Eneba uses a geometric sans (Metropolis-style).
-- **Closest free Google Font: Montserrat.** We load weights 400, 500, 600, 700 and 800 from Google Fonts.
-- Montserrat runs a little wider than Eneba's face, so the type scale is ~1 px smaller than measured on dense elements (card titles, labels).
+Eneba uses **Metropolis** (confirmed from eneba.com's computed styles). It's free under the OFL licence.
+- We bundle it with `@fontsource/metropolis` (weights 400, 500, 600, 700 and 800, imported in `main.tsx`), so there's no request to a font CDN.
 - Prices and numbers use `font-variant-numeric: tabular-nums` so columns of prices line up.
 
 | Token | Size / line-height | Weight | Used for |
@@ -171,7 +173,7 @@ The region label ("EUROPE", "UNITED KINGDOM") is uppercase, bold and colour-code
 - ~224 px wide, 1 px `--color-border-card` border, radius 0, no shadow.
 - **Cover:** portrait art, about 3:4 tall, full-bleed.
   - Bottom-left: optional cashback badge (`--color-badge-cashback-bg`, dark text, 11 px bold uppercase, icon).
-  - Bottom edge: platform strip, a translucent dark band (`rgba(20,6,50,.75)`) with the platform icon and label, 11 px bold, centred.
+  - Bottom edge: platform strip, a translucent black band (`rgba(0,0,0,.55)`, measured) with the platform label, 11 px extrabold, centred (Eneba: 10 px).
   - Wishlist heart appears top-right on hover.
 - **Info area:** `--color-surface-deep`, padding 16 px:
   1. title: 12 px / 600, 2 lines max with ellipsis

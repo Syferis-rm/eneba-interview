@@ -25,13 +25,14 @@
   margin-bottom: var(--space-1);
   font-size: var(--text-h4);
   line-height: var(--leading-h4);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-extrabold);
 }
 
 .option {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  font-weight: var(--weight-semibold);
   cursor: pointer;
 }
 

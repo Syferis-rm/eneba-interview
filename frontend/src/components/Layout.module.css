@@ -51,6 +51,7 @@
   gap: var(--space-5);
   height: var(--nav-height);
   font-size: var(--text-nav);
+  font-weight: var(--weight-semibold);
 }
 
 .cart {
