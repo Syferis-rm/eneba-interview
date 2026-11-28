@@ -173,6 +173,18 @@ func TestLayoutIsData(t *testing.T) {
 		}
 	})
 
+	t.Run("adding a row adds a section", func(t *testing.T) {
+		// A second copy of an existing collection, placed first: no code
+		// change, just a row.
+		exec(t, pool, `INSERT INTO home_blocks (position, type, title, config)
+		               VALUES (0, 'collection', 'Added by SQL', '{"collection": "top-rpg", "limit": 3}')`)
+		blocks := getPage(t, pool, reg).Blocks
+		if len(blocks) == 0 || blocks[0].Title != "Added by SQL" || blocks[0].Status != "ok" {
+			t.Fatalf("first block = %+v, want the new ok row", blocks[0])
+		}
+		exec(t, pool, `DELETE FROM home_blocks WHERE title = 'Added by SQL'`)
+	})
+
 	t.Run("unknown block types are skipped", func(t *testing.T) {
 		exec(t, pool, `INSERT INTO home_blocks (position, type, title) VALUES (5, 'video_wall', 'Not built yet')`)
 		for _, b := range getPage(t, pool, reg).Blocks {
