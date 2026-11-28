@@ -19,3 +19,10 @@ const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 export function formatDay(iso: string): string {
   return day.format(new Date(iso))
 }
+
+const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+
+/** ISO timestamp → "27 Nov 2026, 14:05". For order dates. */
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso))
+}

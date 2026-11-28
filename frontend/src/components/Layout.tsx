@@ -1,5 +1,6 @@
 import { Link, Outlet, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { useCart } from '../cart/useCart'
 import styles from './Layout.module.css'
 import { SearchBox } from './SearchBox'
 
@@ -9,6 +10,8 @@ export function Layout() {
   const [params] = useSearchParams()
   const q = params.get('q') ?? ''
   const { user, logout } = useAuth()
+  const { cart } = useCart()
+  const count = cart.data?.item_count ?? 0
   const navigate = useNavigate()
 
   return (
@@ -33,6 +36,8 @@ export function Layout() {
               <>
                 <Link to="/account">{user.display_name}</Link>
                 <span aria-hidden="true">|</span>
+                <Link to="/orders">Orders</Link>
+                <span aria-hidden="true">|</span>
                 <button
                   type="button"
                   className={styles.linkButton}
@@ -51,6 +56,11 @@ export function Layout() {
                 <Link to="/register">Register</Link>
               </>
             )}
+            {/* Logged out, the cart link leads to login (the route is guarded). */}
+            <Link to="/cart" className={styles.cart} aria-label={`Cart, ${count} ${count === 1 ? 'item' : 'items'}`}>
+              Cart
+              {count > 0 && <span className={styles.cartCount}>{count}</span>}
+            </Link>
           </nav>
         </div>
       </header>

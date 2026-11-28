@@ -1,7 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { getOffers, getPriceHistory, getProduct } from '../api/product'
+import { useAuth } from '../auth/AuthContext'
+import { useCart } from '../cart/useCart'
 import { EditionSwitcher } from '../components/EditionSwitcher'
 import { OfferRow } from '../components/OfferRow'
 import { Price } from '../components/Price'
@@ -44,6 +47,34 @@ export function ProductPage() {
     queryFn: ({ signal }) => getPriceHistory(slug, signal),
     enabled: product.isSuccess,
   })
+
+  const { user } = useAuth()
+  const { add } = useCart()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // The failed add, shown next to the button that was clicked.
+  const [addError, setAddError] = useState<{ offerId: number; message: string } | null>(null)
+  const [adding, setAdding] = useState<number | null>(null)
+
+  async function addToCart(offerId: number) {
+    if (!user) {
+      // No guest cart: sign in first, then come back to this page.
+      navigate(`/login?${new URLSearchParams({ next: location.pathname + location.search })}`)
+      return
+    }
+    setAddError(null)
+    setAdding(offerId)
+    try {
+      await add(offerId)
+      navigate('/cart')
+    } catch (err) {
+      setAddError({ offerId, message: err instanceof ApiError ? err.message : 'Could not add to cart.' })
+      // Most likely the stock changed under us; show the real numbers.
+      void offers.refetch()
+    } finally {
+      setAdding(null)
+    }
+  }
 
   function setParam(key: string, value: string | null) {
     const next = new URLSearchParams(params)
@@ -111,10 +142,20 @@ export function ProductPage() {
                   You save {p.discount_percent}%
                 </span>
               )}
-              {/* The best offer is the main call to action. Cart arrives on day 5. */}
-              <button type="button" className={styles.cta} disabled>
-                Add to cart
+              {/* The best offer is the main call to action. */}
+              <button
+                type="button"
+                className={styles.cta}
+                disabled={!best || adding !== null}
+                onClick={() => best && addToCart(best.id)}
+              >
+                {best && adding === best.id ? 'Adding…' : 'Add to cart'}
               </button>
+              {best && addError?.offerId === best.id && (
+                <span className={styles.addError} role="alert">
+                  {addError.message}
+                </span>
+              )}
               {best && <span className={styles.seller}>Sold by {best.seller.name}</span>}
               <a href="#offers" className={styles.link}>
                 Compare {p.offer_count} {p.offer_count === 1 ? 'offer' : 'offers'}
@@ -162,7 +203,13 @@ export function ProductPage() {
         {offers.data && totalOffers > 0 && (
           <ul className={offers.isPlaceholderData ? `${styles.offers} ${styles.stale}` : styles.offers}>
             {offers.data.offers.map((o) => (
-              <OfferRow key={o.id} offer={o} />
+              <OfferRow
+                key={o.id}
+                offer={o}
+                onAddToCart={(offer) => addToCart(offer.id)}
+                adding={adding === o.id}
+                error={addError?.offerId === o.id ? addError.message : undefined}
+              />
             ))}
           </ul>
         )}

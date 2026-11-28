@@ -1,0 +1,224 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--container-narrow);
+  padding-block: var(--space-8);
+}
+
+.title {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  font-weight: var(--weight-bold);
+}
+
+/* Items | summary, like Eneba's cart. */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr var(--summary-width);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-filter-gap);
+  margin: 0;
+  padding: var(--space-5);
+  list-style: none;
+  background: var(--color-surface);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--thumb-md-width) 1fr auto auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--color-surface-sunken);
+  border-left: var(--best-border) solid transparent;
+}
+
+/* A line that blocks checkout. */
+.problem {
+  border-left-color: var(--color-danger);
+}
+
+.thumb {
+  display: grid;
+  place-items: center;
+  width: var(--thumb-md-width);
+  height: var(--thumb-md-height);
+  overflow: hidden;
+  background: var(--color-input-bg);
+  font-weight: var(--weight-extrabold);
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.name {
+  font-weight: var(--weight-bold);
+}
+
+.name:hover {
+  color: var(--color-yellow);
+}
+
+.meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.warning,
+.notice {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: var(--weight-semibold);
+}
+
+.warning {
+  color: var(--color-danger);
+}
+
+.notice {
+  color: var(--color-yellow);
+}
+
+.qty {
+  width: var(--select-width);
+  height: var(--input-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-none);
+  background: var(--color-input-bg);
+}
+
+.price {
+  font-size: var(--text-price-sm);
+  line-height: var(--leading-price-sm);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.remove,
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.remove:hover:not(:disabled) {
+  color: var(--color-danger);
+}
+
+.link {
+  color: var(--color-yellow);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--color-surface);
+}
+
+.totalRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: var(--weight-semibold);
+}
+
+.total {
+  font-size: var(--text-price-lg);
+  line-height: var(--leading-price-lg);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout {
+  height: var(--button-height);
+  border: none;
+  border-radius: var(--radius-none);
+  background: var(--color-cta);
+  color: var(--color-on-yellow);
+  font-size: var(--text-button);
+  line-height: var(--leading-button);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.checkout:hover:not(:disabled) {
+  background: var(--color-cta-hover);
+}
+
+.checkout:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: var(--weight-semibold);
+}
+
+.error ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-5);
+  background: var(--color-surface);
+}
+
+/* Phone: summary under the items, row info above its controls. */
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .items {
+    padding: 0;
+  }
+  .row {
+    grid-template-columns: var(--thumb-md-width) 1fr;
+  }
+  .qty,
+  .price,
+  .remove {
+    grid-column: span 1;
+  }
+  .price {
+    text-align: left;
+  }
+}

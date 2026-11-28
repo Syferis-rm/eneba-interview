@@ -5,13 +5,16 @@ import styles from './OfferRow.module.css'
 
 type Props = {
   offer: Offer
-  /** Not wired yet: the cart arrives on day 5, until then the button is disabled. */
-  onAddToCart?: (offer: Offer) => void
+  onAddToCart: (offer: Offer) => void
+  /** This row's add request is in flight. */
+  adding?: boolean
+  /** Why the last add failed (e.g. "only 1 in stock"). */
+  error?: string
 }
 
 // One seller's offer for this product. Price, stock and the "best price"
 // flag all come from the API; the row only displays them.
-export function OfferRow({ offer, onAddToCart }: Props) {
+export function OfferRow({ offer, onAddToCart, adding = false, error }: Props) {
   const soldOut = offer.stock === 0
   const classes = [styles.row, offer.is_best && styles.best, soldOut && styles.soldOut].filter(Boolean).join(' ')
 
@@ -33,14 +36,15 @@ export function OfferRow({ offer, onAddToCart }: Props) {
 
       <Price cents={offer.price_cents} className={styles.price} />
 
-      <button
-        type="button"
-        className={styles.button}
-        disabled={soldOut || !onAddToCart}
-        onClick={() => onAddToCart?.(offer)}
-      >
-        Add to cart
+      <button type="button" className={styles.button} disabled={soldOut || adding} onClick={() => onAddToCart(offer)}>
+        {adding ? 'Adding…' : 'Add to cart'}
       </button>
+
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
     </li>
   )
 }

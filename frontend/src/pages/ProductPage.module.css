@@ -124,6 +124,13 @@
   cursor: not-allowed;
 }
 
+.addError {
+  color: var(--color-danger);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: var(--weight-semibold);
+}
+
 .seller {
   color: var(--color-text-secondary);
   font-size: var(--text-small);

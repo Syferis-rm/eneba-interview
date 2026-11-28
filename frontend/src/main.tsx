@@ -6,9 +6,13 @@ import { AuthProvider } from './auth/AuthContext'
 import { RequireAuth } from './auth/RequireAuth'
 import { Layout } from './components/Layout'
 import { AccountPage } from './pages/AccountPage'
+import { CartPage } from './pages/CartPage'
+import { CheckoutCancelPage, CheckoutSuccessPage } from './pages/CheckoutReturnPages'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { OrderPage } from './pages/OrderPage'
+import { OrdersPage } from './pages/OrdersPage'
 import { ProductPage } from './pages/ProductPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { StatusPage } from './pages/StatusPage'
@@ -31,14 +35,15 @@ const router = createBrowserRouter([
       { path: '/product/:slug', element: <ProductPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
-      {
-        path: '/account',
-        element: (
-          <RequireAuth>
-            <AccountPage />
-          </RequireAuth>
-        ),
-      },
+      // Everything about buying needs an account (no guest cart).
+      ...[
+        { path: '/account', page: <AccountPage /> },
+        { path: '/cart', page: <CartPage /> },
+        { path: '/orders', page: <OrdersPage /> },
+        { path: '/orders/:id', page: <OrderPage /> },
+        { path: '/checkout/success', page: <CheckoutSuccessPage /> },
+        { path: '/checkout/cancel', page: <CheckoutCancelPage /> },
+      ].map(({ path, page }) => ({ path, element: <RequireAuth>{page}</RequireAuth> })),
       // The day-1 "is everything connected" check, kept for debugging deploys.
       { path: '/status', element: <StatusPage /> },
       { path: '*', element: <NotFoundPage /> },

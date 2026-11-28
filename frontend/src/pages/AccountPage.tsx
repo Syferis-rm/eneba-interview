@@ -1,8 +1,8 @@
+import { Link } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import styles from './AccountPage.module.css'
 
-// Behind <RequireAuth>, so a user is always present. Order history joins
-// this page on day 5.
+// Behind <RequireAuth>, so a user is always present.
 export function AccountPage() {
   const { user } = useAuth()
   if (!user) return null
@@ -19,6 +19,9 @@ export function AccountPage() {
           <dt>Member since</dt>
           <dd>{new Date(user.created_at).toLocaleDateString('en-GB', { dateStyle: 'long' })}</dd>
         </dl>
+        <Link to="/orders" className={styles.link}>
+          My orders and keys
+        </Link>
       </section>
     </div>
   )
