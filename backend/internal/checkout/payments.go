@@ -63,6 +63,12 @@ func (s *Stripe) CreateSession(ctx context.Context, req SessionRequest) (Session
 		SuccessURL:        stripe.String(req.SuccessURL),
 		CancelURL:         stripe.String(req.CancelURL),
 		ExpiresAt:         stripe.Int64(req.ExpiresAt.Unix()),
+		// New Stripe accounts turn on Managed Payments (Stripe as merchant
+		// of record) by default, which rejects sessions whose products
+		// have no tax code. We're the seller and don't do tax categories,
+		// so switch it off per session rather than depend on a dashboard
+		// setting.
+		ManagedPayments: &stripe.CheckoutSessionCreateManagedPaymentsParams{Enabled: stripe.Bool(false)},
 	}
 	for _, it := range req.Items {
 		params.LineItems = append(params.LineItems, &stripe.CheckoutSessionCreateLineItemParams{
