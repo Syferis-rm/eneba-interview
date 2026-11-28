@@ -2,11 +2,9 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
-	"mime"
 	"net"
 	"net/http"
 	"strconv"
@@ -42,7 +40,7 @@ type userResponse struct {
 // Register serves POST /auth/register and logs the new user in.
 func (h Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	var c credentials
-	if !h.allow(w, r) || !decodeJSON(w, r, &c) {
+	if !h.allow(w, r) || !httpx.DecodeJSON(w, r, &c) {
 		return
 	}
 	u, err := Register(r.Context(), h.DB, c.Email, c.Password, c.DisplayName)
@@ -71,7 +69,7 @@ func (h Handlers) Register(w http.ResponseWriter, r *http.Request) {
 // Login serves POST /auth/login.
 func (h Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	var c credentials
-	if !h.allow(w, r) || !decodeJSON(w, r, &c) {
+	if !h.allow(w, r) || !httpx.DecodeJSON(w, r, &c) {
 		return
 	}
 	u, err := Login(r.Context(), h.DB, c.Email, c.Password)
@@ -160,23 +158,6 @@ func clientIP(r *http.Request) string {
 		return host
 	}
 	return r.RemoteAddr
-}
-
-// decodeJSON accepts only application/json bodies of a few KB.
-// Requiring JSON matters for CSRF: a plain HTML form on another site can
-// only send form-encoded or text bodies, never application/json.
-func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mt != "application/json" {
-		httpx.Error(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "send a JSON body")
-		return false
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
-		httpx.Error(w, http.StatusBadRequest, "invalid_json", "request body is not valid JSON")
-		return false
-	}
-	return true
 }
 
 type ctxKey struct{}

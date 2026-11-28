@@ -5,6 +5,7 @@ package httpx
 import (
 	"encoding/json"
 	"log/slog"
+	"mime"
 	"net/http"
 )
 
@@ -40,4 +41,24 @@ func Error(w http.ResponseWriter, status int, code, message string) {
 // JSON 404 instead of a plain-text one.
 func NotFound(w http.ResponseWriter, _ *http.Request) {
 	Error(w, http.StatusNotFound, "not_found", "resource not found")
+}
+
+// DecodeJSON reads a small JSON request body into v. It writes the error
+// response itself and returns false if the body is unusable.
+//
+// Only application/json is accepted, and that matters for CSRF: a plain
+// HTML form on another site can only send form-encoded or text bodies,
+// never application/json, so it can't drive a state-changing endpoint.
+func DecodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if mt != "application/json" {
+		Error(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "send a JSON body")
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		Error(w, http.StatusBadRequest, "invalid_json", "request body is not valid JSON")
+		return false
+	}
+	return true
 }
