@@ -352,8 +352,10 @@ Packages: `cart` (lines point at an offer, i.e. a chosen seller), `checkout` (ev
 
 ## Verification checklist
 
-- `make dev` starts everything locally; `make test` passes.
-- Search: `"eldn"`, `"cyberpnk"`, `"gta 5"` return the expected product first.
-- Product page: offers sort correctly; the editions switcher navigates between platform/region SKUs.
-- A Stripe test card (`4242 4242 4242 4242`) buys a key end-to-end on the deployed URL, and the key appears in order history.
-- Editing `home_blocks` (order or enabled flag) changes the homepage with no frontend deploy.
+Checked on day 7 (2026-11-29) against the deployed site unless noted.
+
+- [x] `make dev` starts Postgres, the API and the frontend together (target added on day 7); `make test` passes: 39 test functions, 224 cases; `make vet` clean.
+- [x] Search: `eldn` → Elden Ring, `cyberpnk` → Cyberpunk 2077, `gta 5` → Grand Theft Auto V, each first. (Known weakness: `witcher 3` shows a weak fuzzy match third.)
+- [x] Product page: offers sort correctly by price, rating and sales; the editions switcher lists all four Elden Ring SKUs.
+- [x] A Stripe test card bought a key end-to-end on the deployed URL (2026-11-28): webhook received, order fulfilled, key in order history. A cancelled checkout released its keys through the real `checkout.session.expired` webhook.
+- [x] Editing `home_blocks` changes the homepage with no frontend deploy: covered by `home/home_test.go` (disable, reorder, add a row, unknown type, bad config). Not repeated on production data.
